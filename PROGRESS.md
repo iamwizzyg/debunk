@@ -222,6 +222,22 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
 - Step 24: README, CHANGELOG, CONTRIBUTING
 
 ## Known broken
+- Fixed: --concurrency 0 used to hang forever (BoundedSemaphore(0) can
+  never be acquired). The CLI now rejects --concurrency values below 1
+  with a normal argparse error, before any request is sent.
+- Known limitation, not a bug: when a finding gives only `parameter` +
+  `payload` (no `request`), debunk can only inject into a QUERY STRING
+  parameter, because it cannot tell a new query parameter apart from a
+  path-embedded value using only the parameter name and target URL.
+  For a vulnerability in the URL PATH (e.g. /users/123/profile), the
+  finding must supply its own `request.url` with the payload already
+  substituted into the path; `_swap_payload` then locates and replaces
+  it correctly for the control request. Using parameter+payload against
+  a path-only target currently builds a request against an unrelated,
+  newly appended query parameter instead of erroring -- this is
+  confirmed and tracked, but fixing it generally (without breaking the
+  intentional "add a new query parameter" case from step 7) needs a
+  bigger schema change than a one-line patch.
 - Nothing yet
 
 ## Known limits

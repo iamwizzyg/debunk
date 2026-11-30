@@ -21,6 +21,16 @@ from debunk.scope import ScopeError, load_scope, make_guard
 _D = HttpConfig()  # default values, shown in --help
 
 
+def _positive_int(raw: str) -> int:
+    value = int(raw)
+    if value < 1:
+        raise argparse.ArgumentTypeError(
+            f"must be at least 1, got {value} "
+            "(0 would make every request wait forever)"
+        )
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="debunk",
@@ -53,7 +63,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--concurrency",
-        type=int,
+        type=_positive_int,
         default=_D.per_host,
         metavar="N",
         help=f"max simultaneous requests per host (default: {_D.per_host})",
