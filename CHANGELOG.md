@@ -5,6 +5,15 @@ Format follows Keep a Changelog (https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-02
+
+### Fixed
+- --concurrency now rejects values below 1 (0 used to hang forever).
+
+### Changed
+- README example is now a real captured run.
+- First release published to PyPI.
+
 ### Added
 - Finding schema (schema_version: 1) with a strict validator: unknown
   fields rejected, one bad finding reported without blocking the rest.
