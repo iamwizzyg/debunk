@@ -238,7 +238,6 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   confirmed and tracked, but fixing it generally (without breaking the
   intentional "add a new query parameter" case from step 7) needs a
   bigger schema change than a one-line patch.
-- Nothing yet
 
 ## Known limits
 - Timeout is per socket operation, not a total deadline per request

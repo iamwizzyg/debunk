@@ -1,6 +1,8 @@
 """Smoke tests proving the fixture app itself behaves as intended -- not
 testing debunk here, just the fixture it will be tested against."""
 
+from __future__ import annotations
+
 import threading
 from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, Request, build_opener
