@@ -7,12 +7,16 @@ CONFIRMED needs the replay to redirect -- by a 3xx Location header or a
 while the control does not redirect there. A redirect back to the target's
 own host, to a different host than the payload named, or a fixed redirect
 the control also produces, is not treated as an open redirect.
+
+The page is read with an HTML parser, so a refresh tag inside a comment,
+script, template or text box is ignored. One inside <noscript> only works
+with JavaScript off, so it is INCONCLUSIVE, never CONFIRMED.
 """
 
 from __future__ import annotations
 
-import re
 from dataclasses import replace
+from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
 from debunk.baseline import control_request, replay_request
@@ -30,32 +34,68 @@ from debunk.engine import Response
 from debunk.schema import Finding
 
 _REDIRECT_CODES = (301, 302, 303, 307, 308)
-_META_TAG = re.compile(r"<meta\b[^>]*>", re.I)
-_ATTR = re.compile(
-    r"""([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))"""
+# Tags whose contents a browser does not act on as live markup. <script> and
+# <style> contents are already read as plain text by HTMLParser.
+_INERT_TAGS = frozenset(
+    {"template", "textarea", "title", "iframe", "xmp", "noembed", "noframes"}
 )
 
 
-def _attrs(tag: str) -> dict[str, str]:
-    out: dict[str, str] = {}
-    for match in _ATTR.finditer(tag):
-        value = next((g for g in match.groups()[1:] if g is not None), "")
-        out.setdefault(match.group(1).lower(), value)
-    return out
-
-
-def _meta_refresh_url(text: str) -> str | None:
-    """The URL in a <meta http-equiv="refresh" content="N;url=..."> tag,
-    whatever order its attributes are in. None if there is no such tag."""
-    for tag_match in _META_TAG.finditer(text):
-        attrs = _attrs(tag_match.group(0))
-        if attrs.get("http-equiv", "").strip().lower() != "refresh":
-            continue
-        _, _, rest = attrs.get("content", "").partition(";")
-        rest = rest.strip()
-        if rest.lower().startswith("url="):
-            return rest[4:].strip().strip("\"'")
+def _refresh_target(content: str) -> str | None:
+    _, _, rest = content.partition(";")
+    rest = rest.strip()
+    if rest.lower().startswith("url="):
+        return rest[4:].strip().strip("\"'")
     return None
+
+
+class _RefreshFinder(HTMLParser):
+    """Finds the first live meta refresh URL, and the first in <noscript>."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.live: str | None = None
+        self.noscript: str | None = None
+        self._inert: list[str] = []
+        self._noscript_depth = 0
+
+    def handle_starttag(
+        self, tag: str, attrs: list[tuple[str, str | None]]
+    ) -> None:
+        if tag in _INERT_TAGS:
+            self._inert.append(tag)
+        elif tag == "noscript":
+            self._noscript_depth += 1
+        elif tag == "meta" and not self._inert:
+            self._read_meta(attrs)
+
+    def handle_endtag(self, tag: str) -> None:
+        if self._inert and tag == self._inert[-1]:
+            self._inert.pop()
+        elif tag == "noscript" and self._noscript_depth:
+            self._noscript_depth -= 1
+
+    def _read_meta(self, attrs: list[tuple[str, str | None]]) -> None:
+        values: dict[str, str] = {}
+        for name, value in attrs:
+            values.setdefault(name, value or "")
+        if values.get("http-equiv", "").strip().lower() != "refresh":
+            return
+        url = _refresh_target(values.get("content", ""))
+        if not url:
+            return
+        if self._noscript_depth:
+            self.noscript = self.noscript or url
+        else:
+            self.live = self.live or url
+
+
+def _find_refresh(text: str) -> _RefreshFinder:
+    finder = _RefreshFinder()
+    # close() is deliberately not called: it could turn the inside of an
+    # unfinished comment into live tags.
+    finder.feed(text)
+    return finder
 
 
 def _normalize(url: str) -> str:
@@ -81,7 +121,7 @@ def _destination(resp: Response) -> tuple[str, str] | None:
     location = resp.header("location")
     if resp.status in _REDIRECT_CODES and location:
         return "Location header", location
-    found = _meta_refresh_url(resp.text)
+    found = _find_refresh(resp.text).live
     return ("meta refresh tag", found) if found else None
 
 
@@ -136,6 +176,11 @@ class OpenRedirect(Checker):
 
         dest = _destination(replay)
         if dest is None:
+            if _find_refresh(replay.text).noscript:
+                return inconclusive(
+                    "the only refresh tag is inside <noscript>, so it works "
+                    "only with JavaScript off; check it by hand"
+                )
             if replay.truncated:
                 return inconclusive(
                     "response was cut at the size limit before a redirect "

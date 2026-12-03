@@ -203,3 +203,49 @@ def test_no_parameter_and_payload_not_in_url_raises_baseline_error():
     f = finding(f"{ATTACKER}/", parameter="")
     with pytest.raises(BaselineError):
         OpenRedirect().check(f, Context(engine))
+
+
+def refresh_page(wrapper):
+    tag = f'<meta http-equiv="refresh" content="0;url={ATTACKER}/">'
+
+    def respond(q, url):
+        return resp(url, 200, body=wrapper.format(tag) if "evil" in q else "ok")
+
+    return respond
+
+
+@pytest.mark.parametrize(
+    "wrapper",
+    [
+        "<!-- {} -->",
+        "<!-- {}",
+        "<template>{}</template>",
+        "<textarea>{}</textarea>",
+        "<title>{}</title>",
+        "<script>var a = '{}';</script>",
+        "<style>{}</style>",
+    ],
+)
+def test_refresh_tag_in_a_dead_part_of_the_page_is_ignored(wrapper):
+    result, _ = run(refresh_page(wrapper))
+    assert result.verdict is Verdict.UNCONFIRMED
+
+
+@pytest.mark.parametrize(
+    "wrapper",
+    [
+        "<head>{}</head>",
+        "<!-- old --> {}",
+        "<template></template>{}",
+        "<script>var a = 1;</script>{}",
+    ],
+)
+def test_live_refresh_tag_is_still_confirmed(wrapper):
+    result, _ = run(refresh_page(wrapper))
+    assert result.verdict is Verdict.CONFIRMED
+
+
+def test_noscript_refresh_is_inconclusive():
+    result, _ = run(refresh_page("<noscript>{}</noscript>"))
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "JavaScript off" in result.reason
