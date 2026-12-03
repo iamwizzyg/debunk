@@ -1,10 +1,12 @@
+import re
+import sqlite3
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
 from debunk.baseline import BaselineError
 from debunk.checkers.base import Context, Verdict, registry
-from debunk.checkers.sqli import BooleanSqli, _flip
+from debunk.checkers.sqli import BooleanSqli, _flip, _second_true
 from debunk.engine import Response
 from debunk.schema import Finding, Request
 
@@ -27,6 +29,12 @@ class FakeEngine:
         return Response(
             url, self.status(q), self.headers, body.encode(), body, self.truncated
         )
+
+
+def is_true(q):
+    """Stand-in for a database: true when the compared values are equal."""
+    match = re.search(r"(\w+)'?\s*=\s*'?(\w+)", q)
+    return bool(match) and match[1] == match[2]
 
 
 def finding(payload, **kw):
@@ -75,11 +83,11 @@ def test_flip_returns_none_for_unrecognised_payload():
 
 def test_confirmed_when_conditions_diverge_and_false_matches_baseline():
     def render(q):
-        return "<p>rows found: 3</p>" if "'1'='1" in q else "<p>no rows</p>"
+        return "<p>rows found: 3</p>" if is_true(q) else "<p>no rows</p>"
 
     result, engine = run(render, TRUE_PAYLOAD)
     assert result.verdict is Verdict.CONFIRMED
-    assert engine.methods == ["GET", "GET", "GET"]
+    assert engine.methods == ["GET"] * 4
     assert "true vs false" in " ".join(result.evidence)
 
 
@@ -89,12 +97,12 @@ def test_head_request_is_sent_as_get():
     req = Request("HEAD", f"https://e.com/s?q={quote(TRUE_PAYLOAD, safe='')}")
 
     def render(q):
-        return "<p>rows found: 3</p>" if "'1'='1" in q else "<p>no rows</p>"
+        return "<p>rows found: 3</p>" if is_true(q) else "<p>no rows</p>"
 
     engine = FakeEngine(render)
     f = finding(TRUE_PAYLOAD, request=req)
     result = BooleanSqli().check(f, Context(engine))
-    assert engine.methods == ["GET", "GET", "GET"]
+    assert engine.methods == ["GET"] * 4
     assert result.verdict is Verdict.CONFIRMED
 
 
@@ -158,3 +166,63 @@ def test_no_parameter_and_payload_not_in_url_raises_baseline_error():
     f = finding(TRUE_PAYLOAD, parameter="")
     with pytest.raises(BaselineError):
         BooleanSqli().check(f, Context(engine))
+
+
+@pytest.mark.parametrize(
+    "payload, expected",
+    [
+        ("1=1", "73519=73519"),
+        ("' OR '1'='1", "' OR 'q73519'='q73519"),
+        ("' OR '1'='1'--", "' OR 'q73519'='q73519'--"),
+        ("OR TRUE", "OR 73519=73519"),
+        ("OR 73519=73519", "OR 84620=84620"),
+    ],
+)
+def test_second_true_payload(payload, expected):
+    assert _second_true(payload) == expected
+
+
+def test_text_search_that_matches_only_the_payload_words_is_inconclusive():
+    def search(q):
+        return "<li>Lesson</li>" if q and q in "why 1=1 is true" else "<p>None</p>"
+
+    result, engine = run(search, "1=1")
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "text search" in result.reason
+    assert len(engine.methods) == 4
+
+
+@pytest.mark.parametrize(
+    "where, payload",
+    [
+        ("name='{}'", "' OR '1'='1"),
+        ("name='{}'", "' OR 1=1--"),
+        ("name='{}'", "' OR TRUE--"),
+        ("name='{}'", "' OR 'a'='a"),
+    ],
+)
+def test_real_database_injection_is_still_confirmed(where, payload):
+    db = sqlite3.connect(":memory:")
+    db.execute("create table t(id, name)")
+    db.execute("insert into t values(7, 'Alpha')")
+
+    def render(q):
+        try:
+            found = db.execute("select name from t where " + where.format(q))
+            return "".join(f"<li>{row[0]}</li>" for row in found)
+        except sqlite3.Error:
+            return "<li>error</li>"
+
+    result, _ = run(render, payload)
+    assert result.verdict is Verdict.CONFIRMED
+
+
+@pytest.mark.parametrize("code, text", [(403, "firewall"), (500, "HTTP 500")])
+def test_problem_on_the_second_true_request_is_inconclusive(code, text):
+    result, _ = run(
+        lambda q: "<p>rows</p>" if is_true(q) else "<p>none</p>",
+        TRUE_PAYLOAD,
+        status=lambda q: code if "73519" in q else 200,
+    )
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert text in result.reason

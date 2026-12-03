@@ -9,6 +9,7 @@ target (step 23). Can also run standalone for manual poking:
 
 from __future__ import annotations
 
+import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -50,12 +51,12 @@ class FixtureHandler(BaseHTTPRequestHandler):
 
     def _sqli(self, q: dict[str, str]) -> None:
         condition = q.get("id", "")
-        # A toy interpreter: only recognises simple ' OR '1'='1 style
-        # boolean tautologies/falsities, enough for the SQLi checker.
-        if "1'='1" in condition or "1=1" in condition:
-            rows = "<li>Alice</li><li>Bob</li><li>Carol</li>"
-        elif "1'='2" in condition or "1=2" in condition:
-            rows = ""
+        # A toy interpreter: only compares the two sides of one "=" test,
+        # enough for the SQLi checker.
+        match = re.search(r"(\w+)'?=\'?(\w+)", condition)
+        if match:
+            everyone = "<li>Alice</li><li>Bob</li><li>Carol</li>"
+            rows = everyone if match[1] == match[2] else ""
         elif condition.isdigit():
             rows = "<li>Alice</li>" if condition == "1" else ""
         else:

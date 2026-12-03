@@ -7,6 +7,11 @@ condition), the false twin, and a harmless control value. CONFIRMED needs
 the true and false responses to differ AND the false response to match the
 normal baseline, which shows the parameter really toggles the query's
 logic rather than just reacting to odd input.
+
+A text search can pass that test by accident, for example when a page
+contains the words "1=1". So before CONFIRMED, a fourth request sends a
+different always-true comparison (73519=73519). A database answers it like
+the original; anything else is INCONCLUSIVE.
 """
 
 from __future__ import annotations
@@ -32,6 +37,9 @@ from debunk.schema import Finding
 _QUOTE_EQ = re.compile(r"(['\"])(\w+)\1\s*=\s*\1\2(\1)?")
 _NUM_EQ = re.compile(r"\b(\d+)(\s*=\s*)\1\b")
 _BOOL_TRUE = re.compile(r"\btrue\b", re.I)
+# Unusual values for the second true comparison; the spare is used if the
+# payload already contains the first.
+_FRESH, _SPARE = "73519", "84620"
 
 _DB_ERRORS = (
     re.compile(r"sql syntax.{0,40}mysql", re.I),
@@ -90,6 +98,27 @@ def _flip(payload: str) -> str | None:
     return new if count else None
 
 
+def _second_true(payload: str) -> str:
+    """Rewrite the comparison _flip() would flip into a different one that
+    is also always true. The payload must be one _flip() accepts."""
+    number = _SPARE if _FRESH in payload else _FRESH
+
+    def quote_sub(match: re.Match) -> str:
+        quote = match.group(1)
+        trailing = match.group(3) or ""
+        word = f"q{number}"
+        return f"{quote}{word}{quote}={quote}{word}{trailing}"
+
+    def num_sub(match: re.Match) -> str:
+        return f"{number}{match.group(2)}{number}"
+
+    for pattern, repl in ((_QUOTE_EQ, quote_sub), (_NUM_EQ, num_sub)):
+        new, count = pattern.subn(repl, payload, count=1)
+        if count:
+            return new
+    return _BOOL_TRUE.sub(f"{number}={number}", payload, count=1)
+
+
 def _db_error(text: str) -> str | None:
     for pattern in _DB_ERRORS:
         match = pattern.search(text)
@@ -112,20 +141,15 @@ def _error_evidence(
 
 
 def _server_problem(
-    control: Response, true_resp: Response, false_resp: Response
+    control: Response, *probes: tuple[str, Response]
 ) -> Result | None:
-    responses = (
-        ("control", control),
-        ("true-condition", true_resp),
-        ("false-condition", false_resp),
-    )
-    for label, resp in responses:
+    for label, resp in (("control", control), *probes):
         if resp.status == 429 or resp.status >= 500:
             return inconclusive(
                 f"{label} request got HTTP {resp.status}: "
                 "server unavailable or rate limiting"
             )
-    blocked = [label for label, resp in responses[1:] if resp.status in (403, 406)]
+    blocked = [label for label, resp in probes if resp.status in (403, 406)]
     if blocked and control.status < 400:
         return inconclusive(
             f"{' and '.join(blocked)} request was blocked but the control "
@@ -155,7 +179,11 @@ class BooleanSqli(Checker):
         true_resp = ctx.send(true_probe)
         false_resp = ctx.send(false_probe)
 
-        problem = _server_problem(control_resp, true_resp, false_resp)
+        problem = _server_problem(
+            control_resp,
+            ("true-condition", true_resp),
+            ("false-condition", false_resp),
+        )
         if problem is not None:
             return problem
         if any(r.truncated for r in (control_resp, true_resp, false_resp)):
@@ -174,12 +202,39 @@ class BooleanSqli(Checker):
                 diff_tf.summary(),
             )
         diff_fc = compare(control_resp, false_resp, CONTROL_VALUE, false_payload)
+        evidence = (
+            f"true vs false: {diff_tf.summary()}",
+            f"false vs baseline: {diff_fc.summary()}",
+        )
         if same_page(diff_fc):
-            return confirmed(
-                "the true and false conditions toggle the response, and "
-                "the false condition matches the normal baseline",
-                f"true vs false: {diff_tf.summary()}",
-                f"false vs baseline: {diff_fc.summary()}",
+            second = _second_true(payload)
+            second_resp = ctx.send(
+                replace(control_request(finding, second), method="GET")
+            )
+            problem = _server_problem(control_resp, ("second-true", second_resp))
+            if problem is not None:
+                return problem
+            if second_resp.truncated:
+                return inconclusive(
+                    "a response was cut at the size limit before comparison "
+                    "was possible"
+                )
+            diff_st = compare(true_resp, second_resp, payload, second)
+            diff_sf = compare(second_resp, false_resp, second, false_payload)
+            evidence += (f"true vs second true: {diff_st.summary()}",)
+            if same_page(diff_st) and not same_page(diff_sf):
+                return confirmed(
+                    "two different true conditions give the same response, "
+                    "and the false condition matches the normal baseline",
+                    *evidence,
+                    *extra,
+                )
+            return inconclusive(
+                "the payload changed the response, but a different true "
+                "condition did not behave the same way; this may be a text "
+                "search or a filter rather than SQL injection, so check it "
+                "by hand",
+                *evidence,
                 *extra,
             )
         return inconclusive(
@@ -187,7 +242,6 @@ class BooleanSqli(Checker):
             "condition does not match the baseline either; this may be "
             "error-based SQLi or unrelated input handling rather than "
             "boolean logic",
-            f"true vs false: {diff_tf.summary()}",
-            f"false vs baseline: {diff_fc.summary()}",
+            *evidence,
             *extra,
         )
