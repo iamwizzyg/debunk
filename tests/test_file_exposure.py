@@ -1,3 +1,5 @@
+import pytest
+
 from debunk.checkers.base import Context, Verdict, registry
 from debunk.checkers.file_exposure import FileExposure
 from debunk.engine import Response
@@ -52,7 +54,11 @@ def test_confirmed_env_file_and_catchall_404():
 
 
 def test_confirmed_private_key():
-    body = "-----BEGIN RSA PRIVATE KEY-----\nMIIEow...\n-----END RSA PRIVATE KEY-----"
+    body = (
+        "-----BEGIN RSA PRIVATE KEY-----\n"
+        + "MIIEowIBAAKCAQEA" * 4
+        + "\n-----END RSA PRIVATE KEY-----\n"
+    )
 
     def respond(url):
         if "id_rsa" in url:
@@ -144,3 +150,42 @@ def test_truncated_is_inconclusive():
     result, _ = run(respond)
     assert result.verdict is Verdict.INCONCLUSIVE
     assert "size limit" in result.reason
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "DB_PASSWORD=changeme\nAPI_SECRET=your_secret_here\n",
+        "PASSWORD_MIN_LENGTH=8\nTOKEN_EXPIRY=3600\n",
+        "<html><pre>\nDB_PASSWORD=Xk29fjQ\n</pre></html>",
+        "How to make a key:\n-----BEGIN PRIVATE KEY-----\n...\n",
+        "<?php define('DB_PASSWORD', ''); ?>",
+        "[default]\naws_secret_access_key = <your key>\n",
+    ],
+)
+def test_mention_without_proof_is_inconclusive(body):
+    def respond(url):
+        return resp(url, 200, body) if url.endswith(".env") else resp(url, 404)
+
+    result, _ = run(respond)
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "check it by hand" in result.reason
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "# live\r\nexport DB_PASSWORD='Xk29fjQ'\r\nDEBUG=false\r\n",
+        "admin:$apr1$abc12345$abcdefghijklmnopqrstuv\n",
+        "<?php\ndefine('DB_PASSWORD', 'Xk29fjQ');\n",
+        "[default]\naws_secret_access_key = wJalrXUtnFEMIK7MDENG\n",
+        "ref: refs/heads/main\n",
+        "--\n-- PostgreSQL database dump\n--\n",
+    ],
+)
+def test_real_file_shapes_are_confirmed(body):
+    def respond(url):
+        return resp(url, 200, body) if url.endswith(".env") else resp(url, 404)
+
+    result, _ = run(respond)
+    assert result.verdict is Verdict.CONFIRMED
