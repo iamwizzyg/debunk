@@ -71,15 +71,11 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   for a made-up id or a logged-out request. 403/404 (or the same refusal
   page as a made-up id) is UNCONFIRMED; 401 and everything else is
   INCONCLUSIVE.
-- Auth bypass checker (checkers/auth.py): strips credentials (Authorization,
-  Cookie, API-key headers, token/session/key-style query params) from the
-  finding's own request, keeping its technique (extra header, path trick,
-  method), and compares it against a bare request with no headers at all,
-  both sent with follow=False. A redirect whose Location mentions
-  login/signin/auth/sso also counts as denial. CONFIRMED needs the bare
-  request denied and the stripped technique to get through. No request
-  data on the finding is an ERROR; this checker has no parameter+payload
-  fallback.
+- Auth bypass checker (checkers/auth.py): strips credentials from the
+  finding's own request, keeping its technique. CONFIRMED only when
+  protected_text shows there and not on the plain request, the landing page
+  or the home page. 401/403/404 or a login redirect is UNCONFIRMED;
+  everything else is INCONCLUSIVE. No request data is an ERROR.
 - File exposure checker (checkers/file_exposure.py): fetches the claimed
   file plus a nonexistent sibling path (catch-all probe). CONFIRMED needs a
   successful response matching a known sensitive-file signature (private
@@ -261,9 +257,10 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   logged-in user can see gives a false CONFIRMED. A WAF 403 reads the same
   as a real refusal (UNCONFIRMED). A login in an unusually named header may
   not be removed for the logged-out request (gives INCONCLUSIVE).
-- Auth bypass checker requires request data on the finding (no fallback);
-  denial detection relies mostly on status for HEAD requests, since HEAD
-  has no body to scan for denial text.
+- Auth bypass checker requires request data on the finding. It trusts the
+  tester's protected_text: words that appear on some other public page give
+  a false CONFIRMED. A login hidden in an unusually named header may not be
+  removed. HEAD requests can never be CONFIRMED.
 - File exposure checker relies on a fixed signature list; a sensitive file
   type not in the list (e.g. an unusual proprietary config format) returns
   UNCONFIRMED rather than CONFIRMED. Binary files (keystores, pickled data)

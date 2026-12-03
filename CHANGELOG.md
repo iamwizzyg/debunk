@@ -7,11 +7,15 @@ Format follows Keep a Changelog (https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - `victim_text` field and `--victim-text` option to prove IDOR findings.
+- `protected_text` field and `--protected-text` option to prove login
+  bypass findings.
 
 ### Changed
 - IDOR is only CONFIRMED with victim_text. Findings that were CONFIRMED
   before are now INCONCLUSIVE until you provide it.
 - SQL injection asks a second true question before CONFIRMED.
+- Login bypass is only CONFIRMED with protected_text; otherwise a page that
+  was not refused is INCONCLUSIVE.
 
 ### Fixed
 - File exposure no longer confirms pages that only mention a secret.
