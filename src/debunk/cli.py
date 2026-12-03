@@ -16,7 +16,7 @@ from debunk.classifier import Report, classify_run
 from debunk.engine import Engine, HttpConfig
 from debunk.reporters.base import registry as reporter_registry
 from debunk.runner import DEFAULT_REPEATS
-from debunk.schema import SchemaError
+from debunk.schema import Finding, SchemaError
 from debunk.scope import ScopeError, load_scope, make_guard
 
 _D = HttpConfig()  # default values, shown in --help
@@ -64,6 +64,15 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "for idor findings: a unique phrase from a second test account's "
             "record; used when a finding has no victim_text of its own"
+        ),
+    )
+    parser.add_argument(
+        "--protected-text",
+        default="",
+        metavar="TEXT",
+        help=(
+            "for auth_bypass findings: a phrase found only on the protected "
+            "page; used when a finding has no protected_text of its own"
         ),
     )
     parser.add_argument(
@@ -141,6 +150,15 @@ def _select_reporter(args: argparse.Namespace):
     return reporter_registry.get("table")
 
 
+def _with_proof(finding: Finding, args: argparse.Namespace) -> Finding:
+    """Fill in the command-line proof phrase where a finding has none."""
+    if finding.vuln_class == "idor" and not finding.victim_text:
+        return replace(finding, victim_text=args.victim_text)
+    if finding.vuln_class == "auth_bypass" and not finding.protected_text:
+        return replace(finding, protected_text=args.protected_text)
+    return finding
+
+
 def _run(args: argparse.Namespace) -> Report:
     guard = make_guard(load_scope(args.scope)) if args.scope else None
     adapter = adapter_registry.get(args.format)
@@ -153,12 +171,7 @@ def _run(args: argparse.Namespace) -> Report:
         insecure=args.insecure,
     )
     engine = Engine(config, guard=guard)
-    findings = [
-        replace(f, victim_text=args.victim_text)
-        if f.vuln_class == "idor" and not f.victim_text
-        else f
-        for f in load_result.findings
-    ]
+    findings = [_with_proof(f, args) for f in load_result.findings]
     return classify_run(findings, engine, load_result.errors, repeats=args.repeats)
 
 

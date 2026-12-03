@@ -40,6 +40,7 @@ or, inside a virtual environment:
       --format {generic,strix}   input format (default: generic)
       --scope FILE           only contact hosts listed in FILE
       --victim-text TEXT     idor only: phrase that proves whose record it is
+      --protected-text TEXT  auth_bypass only: phrase found only on that page
       --insecure             skip TLS certificate checks (self-signed targets)
       --concurrency N        max simultaneous requests per host (default: 4)
       --delay SECONDS        delay between requests to one host (default: 0.25)
@@ -86,6 +87,22 @@ visitor do not. Use a place only Ben should see: a phrase that every
 logged-in user can see would give a false CONFIRMED. Without a phrase the
 result is INCONCLUSIVE or UNCONFIRMED. INCONCLUSIVE alone exits 0, so a
 pipeline will not fail on it.
+
+### Testing login bypass findings
+
+A page that loads proves nothing: a login form and an admin panel can both
+answer 200. debunk only says CONFIRMED for an `auth_bypass` finding when you
+give it a phrase of 8 or more characters that appears only on the protected
+page, such as `Admin control room`. Add `"protected_text"` to the finding,
+or run:
+
+    debunk findings.json --protected-text "Admin control room"
+
+CONFIRMED means the agent's request, with every login removed, shows the
+phrase, while a plain visit to the target, the page it lands on, and the
+home page do not. Do not use words that appear on public pages: debunk
+only checks those three. Without a phrase the result is INCONCLUSIVE or
+UNCONFIRMED.
 
 ### Exit codes
 
