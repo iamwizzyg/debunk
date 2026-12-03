@@ -7,6 +7,14 @@ replays each claimed vulnerability against the real target, and classifies it
 CONFIRMED, UNCONFIRMED, INCONCLUSIVE, or ERROR -- so you know which findings
 are worth your time before you submit, fix, or ignore them.
 
+> **Warning: experimental. Do not rely on any verdict without checking it.**
+> In local stress tests of version 0.1.1, debunk reported CONFIRMED on 14 of
+> 17 deliberately tricky safe pages, and reported UNCONFIRMED on 6 of 14 real
+> holes. All six checks raised at least one false alarm. These were designed
+> to break the tool, so they are not real-world error rates. The cases are in
+> `tests/test_trust.py`. The `strix` input format also does not match the
+> files that Strix 1.7.1 writes.
+
 ## Install
 
     pipx install debunk
