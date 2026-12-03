@@ -39,6 +39,7 @@ or, inside a virtual environment:
 
       --format {generic,strix}   input format (default: generic)
       --scope FILE           only contact hosts listed in FILE
+      --victim-text TEXT     idor only: phrase that proves whose record it is
       --insecure             skip TLS certificate checks (self-signed targets)
       --concurrency N        max simultaneous requests per host (default: 4)
       --delay SECONDS        delay between requests to one host (default: 0.25)
@@ -49,6 +50,42 @@ or, inside a virtual environment:
       --sarif                output SARIF 2.1.0 instead of the table
       --fail-on unconfirmed  also exit 1 when only UNCONFIRMED findings are present
       -q, --quiet            print only the summary line
+
+### Testing IDOR findings
+
+One login cannot show who owns a record, so debunk only says CONFIRMED for
+an `idor` finding when you give it proof:
+
+1. Make two test accounts that share nothing, say Ada and Ben.
+2. In a private record of Ben's, type a unique phrase of 8 or more
+   characters, such as `purple-giraffe-42`.
+3. Use Ada's login in the finding, and Ben's record id as the payload.
+
+Save this as `findings.json`:
+
+    {
+      "schema_version": 1,
+      "findings": [
+        {
+          "id": "f1",
+          "class": "idor",
+          "target": "https://example.com/invoice",
+          "parameter": "id",
+          "payload": "1002",
+          "victim_text": "purple-giraffe-42",
+          "request": {
+            "url": "https://example.com/invoice?id=1002",
+            "headers": {"Cookie": "session=ADA_SESSION"}
+          }
+        }
+      ]
+    }
+
+CONFIRMED means Ada sees the phrase, while a made-up id and a logged-out
+visitor do not. Use a place only Ben should see: a phrase that every
+logged-in user can see would give a false CONFIRMED. Without a phrase the
+result is INCONCLUSIVE or UNCONFIRMED. INCONCLUSIVE alone exits 0, so a
+pipeline will not fail on it.
 
 ### Exit codes
 

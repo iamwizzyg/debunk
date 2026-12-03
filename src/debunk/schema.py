@@ -23,6 +23,8 @@ A findings file is one JSON object:
     }
 
 Required per finding: id, class, target. Everything else is optional.
+idor findings may add "victim_text": a unique phrase from a second test
+account's record (see checkers/idor.py).
 Unknown fields are rejected on purpose, so format drift fails loudly.
 v1 is read-only: request.method must be GET or HEAD.
 """
@@ -48,7 +50,7 @@ ALLOWED_METHODS = ("GET", "HEAD")
 
 _TOP_FIELDS = {"schema_version", "findings"}
 _REQUIRED = {"id", "class", "target"}
-_OPTIONAL = {"title", "parameter", "payload", "evidence", "request"}
+_OPTIONAL = {"title", "parameter", "payload", "evidence", "request", "victim_text"}
 _REQUEST_FIELDS = {"method", "url", "headers"}
 _MAX_TEXT = 10_000
 _MAX_ID = 200
@@ -75,6 +77,7 @@ class Finding:
     payload: str = ""
     evidence: str = ""
     request: Request | None = None
+    victim_text: str = ""
 
 
 @dataclass(frozen=True)
@@ -187,6 +190,7 @@ def _parse_finding(raw: Any) -> Finding:
         payload=_text(raw, "payload"),
         evidence=_text(raw, "evidence"),
         request=request,
+        victim_text=_text(raw, "victim_text"),
     )
 
 
