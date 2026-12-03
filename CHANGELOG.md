@@ -5,6 +5,18 @@ Format follows Keep a Changelog (https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- `victim_text` field and `--victim-text` option to prove IDOR findings.
+
+### Changed
+- IDOR is only CONFIRMED with victim_text. Findings that were CONFIRMED
+  before are now INCONCLUSIVE until you provide it.
+- SQL injection asks a second true question before CONFIRMED.
+
+### Fixed
+- File exposure no longer confirms pages that only mention a secret.
+- Open redirect ignores refresh tags in parts of a page that never run.
+
 ## [0.1.1] - 2026-12-02
 
 ### Fixed

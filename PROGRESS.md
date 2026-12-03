@@ -66,15 +66,11 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   redirect there. Payload with no explicit host, or naming the target's own
   host, is ERROR before any request is sent. Backslash-as-slash and
   protocol-relative (//host) tricks are recognised when reading the payload.
-- IDOR checker (checkers/idor.py): compares the payload id against a
-  made-up id in the same parameter (no "my own id" field exists in the
-  generic schema). Made-up id not denied => INCONCLUSIVE (catch-all
-  suspect). Made-up id denied, payload id also denied => UNCONFIRMED.
-  Made-up id denied, payload id differs and is not denied => CONFIRMED.
-  Denial = status in {401,403,404} or text like "access denied"/"forbidden"/
-  "please log in". CONFIRMED here means access was granted to something
-  that looked restricted -- it does not prove the data belongs to a
-  different user (see Known limits).
+- IDOR checker (checkers/idor.py): CONFIRMED only when victim_text (a
+  phrase from a second test account's record) shows in the replay, but not
+  for a made-up id or a logged-out request. 403/404 (or the same refusal
+  page as a made-up id) is UNCONFIRMED; 401 and everything else is
+  INCONCLUSIVE.
 - Auth bypass checker (checkers/auth.py): strips credentials (Authorization,
   Cookie, API-key headers, token/session/key-style query params) from the
   finding's own request, keeping its technique (extra header, path trick,
@@ -260,11 +256,11 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   and does not detect "scheme:host" bypasses with no slashes (e.g.
   https:evil.com) or JavaScript-driven redirects; these return ERROR or
   UNCONFIRMED rather than a false positive.
-- IDOR checker cannot verify the returned content actually belongs to a
-  different user, only that access to a seemingly restricted resource was
-  granted. A WAF 403 on the payload id reads the same as a genuine
-  authorization denial (UNCONFIRMED either way); the two are not
-  distinguished.
+- IDOR checker trusts the tester's setup: it cannot check that the two
+  accounts are unrelated or that victim_text is private. A phrase every
+  logged-in user can see gives a false CONFIRMED. A WAF 403 reads the same
+  as a real refusal (UNCONFIRMED). A login in an unusually named header may
+  not be removed for the logged-out request (gives INCONCLUSIVE).
 - Auth bypass checker requires request data on the finding (no fallback);
   denial detection relies mostly on status for HEAD requests, since HEAD
   has no body to scan for denial text.

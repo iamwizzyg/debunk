@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from dataclasses import replace
 
 import debunk.adapters  # noqa: F401  (registers adapters on import)
 import debunk.checkers  # noqa: F401  (registers checkers on import)
@@ -55,6 +56,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--scope",
         metavar="FILE",
         help="only contact hosts listed in FILE (one glob pattern per line)",
+    )
+    parser.add_argument(
+        "--victim-text",
+        default="",
+        metavar="TEXT",
+        help=(
+            "for idor findings: a unique phrase from a second test account's "
+            "record; used when a finding has no victim_text of its own"
+        ),
     )
     parser.add_argument(
         "--insecure",
@@ -143,9 +153,13 @@ def _run(args: argparse.Namespace) -> Report:
         insecure=args.insecure,
     )
     engine = Engine(config, guard=guard)
-    return classify_run(
-        load_result.findings, engine, load_result.errors, repeats=args.repeats
-    )
+    findings = [
+        replace(f, victim_text=args.victim_text)
+        if f.vuln_class == "idor" and not f.victim_text
+        else f
+        for f in load_result.findings
+    ]
+    return classify_run(findings, engine, load_result.errors, repeats=args.repeats)
 
 
 def _effective_exit_code(report: Report, fail_on: str | None) -> int:
