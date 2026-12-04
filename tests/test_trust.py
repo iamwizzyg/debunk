@@ -22,7 +22,7 @@ from debunk.engine import Engine, HttpConfig
 from debunk.schema import parse_document
 
 KNOWN_FAILURES = set(
-    "s2 o2 f6 f7".split()
+    "s2 o2".split()
 )
 
 SCRIPT = "<script>alert(1)</script>"
