@@ -12,7 +12,8 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   fails loudly on shape mismatch
 - Zero runtime dependencies (Python stdlib only); dev-only: pytest, ruff
 - Read-only in v1: GET/HEAD only, no --allow-writes (writes are v0.2)
-- Exit codes: 0 clean, 1 only unconfirmed, 2 any confirmed, 3 runtime error
+- Exit codes: 0 clean, 1 only unconfirmed, 2 any confirmed, 3 runtime error,
+  4 could not be judged (any INCONCLUSIVE or ERROR, nothing confirmed)
 - --fail-on unconfirmed for stricter CI gating; -q for quiet output
 - SARIF is step 20 behind --sarif; does not block release (ship in 0.2 if broken)
 - Tested only in GitHub Codespaces. iSH (32-bit x86, musl) is read-only.
@@ -104,8 +105,9 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   repeats, reg, detect_cloudflare) ties step-8's runner and step 5/16's
   FindingError together into one Report. FindingReport covers both a
   checked result and an unparsed (failed to load) finding, the latter
-  always ERROR. Report.exit_code: 2 if any CONFIRMED, else 1 if any
-  UNCONFIRMED, else 0 (exit code 3, a runtime crash, stays a CLI concern
+  always ERROR. Report.exit_code: 2 if any CONFIRMED, else 4 if any
+  INCONCLUSIVE or ERROR, else 1 if any UNCONFIRMED,
+  else 0 (exit code 3, a runtime crash, stays a CLI concern
   for step 21). Cloudflare challenge pages (cf-mitigated header, or
   403/503 with "Just a moment"/challenge-platform markers) are caught by
   wrapping the Engine each checker uses: a caught challenge raises
@@ -143,7 +145,7 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   --delay/--timeout/--retries/--repeats wire straight into the adapter,
   scope guard, and HttpConfig built in earlier steps. --json/--sarif are
   mutually exclusive (argparse group); default output is the table.
-  Exit-code policy: Report.exit_code (0/1/2) is unchanged from step 17;
+  Exit-code policy: Report.exit_code (0/1/2/4) comes from classifier.py;
   the CLI itself downgrades an unconfirmed-only run (code 1) to 0 unless
   --fail-on unconfirmed is passed, keeping that policy out of the
   classifier. SchemaError/AdapterError/ScopeError and any other
@@ -236,7 +238,7 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
 ## Known limits
 - Headers only go to the target's own server (origin.py). A finding that
   really needs two servers cannot be expressed. A finding refused this way
-  is ERROR, and a run with only ERROR results still exits 0.
+  is ERROR, so the run exits 4 unless something else is CONFIRMED.
 - Timeout is per socket operation, not a total deadline per request
 - System proxy settings are ignored on purpose
 - Retry-After header is not honoured yet (fixed backoff only)
@@ -287,7 +289,7 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   redacted, with a one-line stderr notice when the flag is passed.
 - argparse's own usage errors (bad flags, bad --format choice) exit with
   code 2, which is argparse's own convention and is unrelated to the
-  report-based 0/1/2/3 exit-code scheme; a script checking $? should be
+  report-based 0 to 4 exit-code scheme; a script checking $? should be
   aware the two 2's mean different things.
 - The CLI always prints to stdout; there is no --output file flag yet
   (redirect the shell's stdout if you want a file).

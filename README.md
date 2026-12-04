@@ -85,8 +85,8 @@ Save this as `findings.json`:
 CONFIRMED means Ada sees the phrase, while a made-up id and a logged-out
 visitor do not. Use a place only Ben should see: a phrase that every
 logged-in user can see would give a false CONFIRMED. Without a phrase the
-result is INCONCLUSIVE or UNCONFIRMED. INCONCLUSIVE alone exits 0, so a
-pipeline will not fail on it.
+result is INCONCLUSIVE or UNCONFIRMED. INCONCLUSIVE exits 4, so a pipeline
+will not pass it by accident.
 
 ### Testing login bypass findings
 
@@ -111,7 +111,10 @@ UNCONFIRMED.
 | 0    | Clean, or only UNCONFIRMED findings (unless --fail-on unconfirmed) |
 | 1    | Only UNCONFIRMED findings, with --fail-on unconfirmed |
 | 2    | At least one CONFIRMED finding |
-| 3    | debunk itself failed to run (bad input, scope error, etc.) |
+| 3    | debunk itself failed to run (bad input, scope file, etc.)  |
+| 4    | Nothing CONFIRMED, but some finding is INCONCLUSIVE or ERROR: a human must look |
+
+A mistyped option also exits 2 (the argument parser's own convention).
 
 ### Vulnerability classes checked in v1
 

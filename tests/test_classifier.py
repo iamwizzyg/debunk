@@ -1,3 +1,5 @@
+import pytest
+
 from debunk.baseline import ProbeRequest
 from debunk.checkers.base import (
     Checker,
@@ -105,10 +107,18 @@ def test_report_exit_code_unconfirmed_only():
     assert Report((r,)).exit_code == 1
 
 
-def test_report_exit_code_clean_with_inconclusive_and_errors():
-    a = FindingReport("a", "xss_reflected", "t", Verdict.INCONCLUSIVE, "x")
-    b = FindingReport("b", "xss_reflected", "t", Verdict.ERROR, "x")
-    assert Report((a, b)).exit_code == 0
+@pytest.mark.parametrize("verdict", [Verdict.INCONCLUSIVE, Verdict.ERROR])
+def test_report_exit_code_is_4_when_something_could_not_be_judged(verdict):
+    unjudged = FindingReport("a", "xss_reflected", "t", verdict, "x")
+    cleared = FindingReport("b", "xss_reflected", "t", Verdict.UNCONFIRMED, "x")
+    confirmed_r = FindingReport("c", "xss_reflected", "t", Verdict.CONFIRMED, "x")
+    assert Report((unjudged,)).exit_code == 4
+    assert Report((cleared, unjudged)).exit_code == 4
+    assert Report((unjudged, confirmed_r)).exit_code == 2
+    assert Report((cleared,), unparsed=(unjudged,)).exit_code == 4
+
+
+def test_report_exit_code_of_an_empty_run_is_0():
     assert Report(()).exit_code == 0
 
 

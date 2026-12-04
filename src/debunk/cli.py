@@ -178,7 +178,8 @@ def _run(args: argparse.Namespace) -> Report:
 def _effective_exit_code(report: Report, fail_on: str | None) -> int:
     """CLI-level policy on top of Report.exit_code: by default, a run with
     only UNCONFIRMED findings exits 0 (nothing of note for a human to act
-    on). --fail-on unconfirmed restores the stricter 0/1/2 scheme."""
+    on). --fail-on unconfirmed makes that run exit 1. Codes 2 (confirmed)
+    and 4 (could not be judged) are never downgraded."""
     code = report.exit_code
     if code == 1 and fail_on != "unconfirmed":
         return 0

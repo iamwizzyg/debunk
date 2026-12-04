@@ -133,11 +133,13 @@ class Report:
 
     @property
     def exit_code(self) -> int:
-        """0 clean, 1 only unconfirmed, 2 any confirmed. (Exit code 3,
-        for a runtime crash rather than a run's results, is the CLI's
-        concern in step 21, not this report.)"""
+        """2 any confirmed; else 4 if any finding could not be judged
+        (INCONCLUSIVE or ERROR); else 1 if any unconfirmed; else 0. (Exit
+        code 3, a runtime crash, is the CLI's concern, not this report's.)"""
         if self.confirmed:
             return 2
+        if self.inconclusive or self.errors:
+            return 4
         if self.unconfirmed:
             return 1
         return 0
