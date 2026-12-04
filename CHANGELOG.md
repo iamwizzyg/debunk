@@ -18,6 +18,9 @@ Format follows Keep a Changelog (https://keepachangelog.com/en/1.1.0/).
   was not refused is INCONCLUSIVE.
 
 ### Fixed
+- XSS no longer confirms markup inside a template, non-JavaScript scripts,
+  downloads, javascript: URLs that browsers ignore, or pages whose
+  Content-Security-Policy overrides 'unsafe-inline'.
 - File exposure no longer confirms pages that only mention a secret.
 - Open redirect ignores refresh tags in parts of a page that never run.
 
