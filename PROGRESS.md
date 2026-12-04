@@ -269,6 +269,10 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   tester's protected_text: words that appear on some other public page give
   a false CONFIRMED. A login hidden in an unusually named header may not be
   removed. HEAD requests can never be CONFIRMED.
+- JSON secrets (json_secrets.py) are CONFIRMED only for private key names
+  with a value holding letters and digits. All-letter passwords, tokens and
+  API keys are INCONCLUSIVE. A published sample file with a made-up password
+  of that shape can still be a false CONFIRMED.
 - File exposure checker relies on a fixed signature list; a sensitive file
   type not in the list (e.g. an unusual proprietary config format) returns
   UNCONFIRMED rather than CONFIRMED. Binary files (keystores, pickled data)

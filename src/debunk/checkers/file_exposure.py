@@ -6,13 +6,15 @@ servers that return 200 to everything.
 CONFIRMED needs the whole response to be shaped like a sensitive file, not
 merely to mention one, and where it holds a password or key, a value that
 is not an obvious placeholder. A response that only mentions a signature is
-INCONCLUSIVE. debunk never tries a secret, so it cannot know that it works.
+INCONCLUSIVE, as is a bare commit id anywhere but .git/HEAD.
+debunk never tries a secret, so it cannot know that it works.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import replace
+from urllib.parse import unquote, urlsplit
 
 from debunk.baseline import nonexistent_url, replay_request
 from debunk.checkers.base import (
@@ -26,6 +28,7 @@ from debunk.checkers.base import (
 )
 from debunk.differ import compare, same_page
 from debunk.engine import Response
+from debunk.json_secrets import CONFIRMED, MENTIONED, json_secret
 from debunk.schema import Finding
 
 _REDIRECT_CODES = (301, 302, 303, 307, 308)
@@ -56,6 +59,8 @@ _PRIVATE_KEY = re.compile(
     "-----END " + _KEY_LABEL
 )
 _GIT_HEAD = re.compile(r"ref: refs/\S+")
+# A detached HEAD holds only a commit id (SHA-1 or SHA-256).
+_COMMIT_ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 _SQL_HEADER = re.compile(
     r"(?:--[ \t]*\n)*-- (?:MySQL dump|PostgreSQL database dump)"
 )
@@ -99,7 +104,11 @@ def _has_secret(pairs: list[tuple[str, str]] | None) -> bool:
     )
 
 
-def _file_shape(text: str) -> str | None:
+def _is_placeholder(value: str) -> bool:
+    return not _is_real_value(value)
+
+
+def _file_shape(text: str, url: str) -> str | None:
     """Name the sensitive file this response is, or None if unproven."""
     body = text.lstrip("\ufeff").replace("\r\n", "\n").strip()
     lines = [line.strip() for line in body.split("\n")]
@@ -112,6 +121,14 @@ def _file_shape(text: str) -> str | None:
         return "a .git repository config"
     if _GIT_HEAD.fullmatch(body):
         return "a .git HEAD file"
+    if _COMMIT_ID.fullmatch(body):
+        # Checksums and version files look the same, so the path must agree.
+        is_head = unquote(urlsplit(url).path).endswith("/.git/HEAD")
+        return "a detached .git HEAD file" if is_head else None
+    if body.startswith("{"):
+        if json_secret(body, _is_placeholder) == CONFIRMED:
+            return "a JSON config with a secret"
+        return None
     if _SQL_HEADER.match(body):
         return "a database dump"
     if all(_HTPASSWD_LINE.fullmatch(line) for line in lines):
@@ -135,6 +152,10 @@ def _file_shape(text: str) -> str | None:
 
 
 def _mentions_secret(text: str) -> bool:
+    if _COMMIT_ID.fullmatch(text.strip()):
+        return True
+    if json_secret(text.strip(), _is_placeholder) == MENTIONED:
+        return True
     if any(pattern.search(text) for pattern in _MENTIONS):
         return True
     return len(_ENV_ASSIGNMENT.findall(text)) >= _MIN_ENV_ASSIGNMENTS
@@ -174,7 +195,7 @@ class FileExposure(Checker):
                 "could be checked"
             )
 
-        label = _file_shape(replay.text)
+        label = _file_shape(replay.text, replay_probe.url)
         if label is None:
             if _mentions_secret(replay.text):
                 return inconclusive(
@@ -189,7 +210,8 @@ class FileExposure(Checker):
             )
 
         if catchall.status == 200:
-            catchall_label = _file_shape(catchall.text)
+            # Judged as if at the same path: only the content is compared.
+            catchall_label = _file_shape(catchall.text, replay_probe.url)
             diff = compare(replay, catchall)
             if catchall_label == label or same_page(diff):
                 return inconclusive(

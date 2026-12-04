@@ -26,6 +26,8 @@ Format follows Keep a Changelog (https://keepachangelog.com/en/1.1.0/).
   was not refused is INCONCLUSIVE.
 
 ### Fixed
+- File exposure now finds secrets in JSON config files and a detached
+  .git/HEAD.
 - XSS no longer confirms markup inside a template, non-JavaScript scripts,
   downloads, javascript: URLs that browsers ignore, or pages whose
   Content-Security-Policy overrides 'unsafe-inline'.
