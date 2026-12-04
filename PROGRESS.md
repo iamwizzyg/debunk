@@ -49,8 +49,10 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   needs raw payload reflection plus NEW executable markup vs the control
   (a <script>, an on...= handler, or a javascript: URL) in an HTML response.
   Text-only contexts (comment, attribute value, textarea, title...) are
-  UNCONFIRMED. Inside an existing <script>, firewall 403/406, 429/5xx,
-  truncated body, or a CSP without 'unsafe-inline' are INCONCLUSIVE.
+  UNCONFIRMED, as are <template>, <noscript>, non-JavaScript script types,
+  downloads and javascript: URLs outside the places browsers run them.
+  Inside an existing <script>, firewall 403/406, 429/5xx, truncated body, or
+  a header or <meta> CSP that may block inline script are INCONCLUSIVE.
 - Boolean SQLi checker (checkers/sqli.py): builds a "false" twin of the
   payload by flipping one recognised boolean pattern (quoted equality,
   numeric equality, or the TRUE keyword; only the first match is flipped).
@@ -244,7 +246,8 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
 - XSS checker never runs JavaScript: CONFIRMED means executable markup was
   injected, not that a browser definitely ran it. DOM XSS, mutation XSS,
   stored XSS and payloads that break out of JS strings are out of scope
-  (the last are INCONCLUSIVE).
+  (the last are INCONCLUSIVE). A new on...= handler is counted even if that
+  event can never fire on that element, which can give a false CONFIRMED.
 - SQLi checker only recognises three boolean patterns and flips the first
   match; time-based, UNION-based and numeric-range payloads are not
   supported and return ERROR, not a false CONFIRMED or UNCONFIRMED.

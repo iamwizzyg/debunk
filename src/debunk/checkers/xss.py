@@ -3,10 +3,12 @@
 Replays the agent's payload and a harmless control, then reads both pages
 with the standard-library HTML parser. CONFIRMED needs the payload reflected
 unencoded AND new executable markup in the replay that the control lacks:
-a new <script>, a new on...= handler, or a javascript: URL. Contexts that
-cannot be judged without a browser (inside an existing <script>, under a
-Content-Security-Policy, blocked by a firewall) are INCONCLUSIVE.
-This checker never runs JavaScript.
+a new <script>, a new on...= handler, or a javascript: URL somewhere a
+browser would run it. Markup inside <template> or <noscript>, a script of a
+non-JavaScript type, and a page sent as a download do not run. Contexts
+that cannot be judged without a browser (inside an existing <script>, under
+a Content-Security-Policy that may block it, blocked by a firewall) are
+INCONCLUSIVE. This checker never runs JavaScript.
 """
 
 from __future__ import annotations
@@ -33,9 +35,26 @@ from debunk.schema import Finding
 
 # Elements whose contents are text, not markup, for a browser.
 _INERT = frozenset(
-    {"textarea", "title", "xmp", "noembed", "noframes", "iframe", "plaintext"}
+    "textarea title xmp noembed noframes iframe plaintext template noscript".split()
 )
-_URL_ATTRS = frozenset({"href", "src", "action", "formaction", "data", "xlink:href"})
+# The only places a browser runs a javascript: URL.
+_JS_URL_SINKS = frozenset(
+    {
+        ("a", "href"),
+        ("a", "xlink:href"),
+        ("area", "href"),
+        ("iframe", "src"),
+        ("frame", "src"),
+        ("form", "action"),
+        ("button", "formaction"),
+        ("input", "formaction"),
+    }
+)
+# <script type=...> values that a browser executes.
+_SCRIPT_TYPES = frozenset(
+    ("", "module", "text/javascript", "application/javascript")
+    + ("application/x-javascript", "text/ecmascript", "application/ecmascript")
+)
 _HTML_TYPES = ("", "text/html", "application/xhtml+xml")
 
 
@@ -53,33 +72,67 @@ class _Page(HTMLParser):
         self.raw: dict[tuple[str, str, str], str] = {}
         self.scripts = 0
         self.script_data: list[str] = []
-        self._inert = 0
+        self.policies: list[str] = []  # from <meta> Content-Security-Policy
+        self._inert: list[str] = []
+        self._foreign = 0  # depth inside <svg> or <math>
         self._in_script = False
 
     def handle_starttag(self, tag, attrs):
         if not self._inert:
             self._count(tag, attrs)
-        if tag in _INERT:
-            self._inert += 1
+        # A template with shadowrootmode is live: its handlers do run.
+        live_template = tag == "template" and any(
+            name == "shadowrootmode" for name, _ in attrs
+        )
+        # Only <template> holds real tags. Inside a text area and the like,
+        # everything up to its closing tag is plain text.
+        text_only = bool(self._inert) and self._inert[-1] != "template"
+        # Inside <svg> or <math> these names are ordinary, live elements.
+        if tag in _INERT and not (live_template or text_only or self._foreign):
+            self._inert.append(tag)
+        if tag in ("svg", "math"):
+            self._foreign += 1
+
+    def set_cdata_mode(self, elem, **kwargs):
+        # Newer Pythons read <title> as plain text, even inside <svg>.
+        if not self._foreign or elem in ("script", "style"):
+            super().set_cdata_mode(elem, **kwargs)
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.handle_starttag(tag, attrs)
+        # Browsers ignore the "/" in <iframe/> and the like, so they stay open.
+        if tag not in _INERT or self._foreign:
+            self.handle_endtag(tag)
 
     def _count(self, tag, attrs):
+        values = {name: value or "" for name, value in attrs}
         if tag == "script":
-            self.scripts += 1
+            kind = values.get("type", "").strip().lower()
+            # Browsers do not run a javascript: URL given as a script's src.
+            if kind in _SCRIPT_TYPES and not _is_js_url(values.get("src", "")):
+                self.scripts += 1
             self._in_script = True
+        if tag == "meta":
+            kind = values.get("http-equiv", "").strip().lower()
+            if kind == "content-security-policy":
+                self.policies.append(values.get("content", ""))
         for name, value in attrs:
             name = name.lower()
             value = value or ""
             handler = name.startswith("on") and len(name) > 2
-            if handler or (name in _URL_ATTRS and _is_js_url(value)):
+            if handler or ((tag, name) in _JS_URL_SINKS and _is_js_url(value)):
                 key = (tag, name, value.replace(self.mask, "{PROBE}"))
                 self.features[key] += 1
                 self.raw[key] = value
 
     def handle_endtag(self, tag):
+        if tag in ("svg", "math") and self._foreign:
+            self._foreign -= 1
         if tag == "script":
             self._in_script = False
-        if tag in _INERT and self._inert:
-            self._inert -= 1
+        # <plaintext> can never be closed.
+        if self._inert and tag == self._inert[-1] and tag != "plaintext":
+            self._inert.pop()
 
     def handle_data(self, data):
         if self._in_script and not self._inert:
@@ -118,9 +171,41 @@ def _content_type(resp: Response) -> str:
     return (resp.header("content-type") or "").split(";")[0].strip().lower()
 
 
-def _csp_may_block(resp: Response) -> bool:
-    policy = (resp.header("content-security-policy") or "").lower()
-    return bool(policy) and "unsafe-inline" not in policy
+def _allows_inline(sources: list[str]) -> bool:
+    # A nonce, hash or 'strict-dynamic' makes browsers ignore 'unsafe-inline'.
+    strict = ("'nonce-", "'sha256-", "'sha384-", "'sha512-", "'strict-dynamic'")
+    return "'unsafe-inline'" in sources and not any(
+        source.startswith(strict) for source in sources
+    )
+
+
+def _policy_may_block(policy: str) -> bool:
+    directives: dict[str, list[str]] = {}
+    for part in policy.lower().split(";"):
+        words = part.split()
+        if words:
+            directives.setdefault(words[0], words[1:])
+    if "sandbox" in directives and "allow-scripts" not in directives["sandbox"]:
+        return True
+    names = ["script-src", "script-src-elem", "script-src-attr"]
+    if "script-src" not in directives:
+        names.append("default-src")
+    return any(
+        not _allows_inline(directives[name]) for name in names if name in directives
+    )
+
+
+def _csp_may_block(resp: Response, meta_policies: list[str]) -> bool:
+    headers = [
+        value
+        for name, value in resp.headers
+        if name.lower() == "content-security-policy"
+    ]
+    return any(
+        _policy_may_block(policy)
+        for value in (*headers, *meta_policies)
+        for policy in value.split(",")
+    )
 
 
 def _server_problem(control: Response, replay: Response) -> Result | None:
@@ -149,6 +234,11 @@ def _judge(payload: str, control: Response, replay: Response) -> Result:
         return unconfirmed(
             f"response is {ctype}, not HTML; browsers will not run script from it"
         )
+    disposition = (replay.header("content-disposition") or "").strip().lower()
+    if disposition.startswith("attachment"):
+        return unconfirmed(
+            "the response is sent as a download, so the browser does not run it"
+        )
     if payload not in replay.text:
         if replay.truncated:
             return inconclusive(
@@ -164,7 +254,7 @@ def _judge(payload: str, control: Response, replay: Response) -> Result:
     found = _injected(page, _scan(control.text, CONTROL_VALUE), payload)
     if found:
         evidence = (f"replay url: {replay.safe_url()}", *found)
-        if _csp_may_block(replay):
+        if _csp_may_block(replay, page.policies):
             return inconclusive(
                 "payload creates executable markup, but the response's "
                 "Content-Security-Policy may stop it; test in a browser",
@@ -181,7 +271,7 @@ def _judge(payload: str, control: Response, replay: Response) -> Result:
         )
     return unconfirmed(
         "payload is reflected unencoded, but only where script will not run "
-        "(comment, attribute value, text area or similar)"
+        "(comment, attribute value, text area, template or similar)"
     )
 
 
