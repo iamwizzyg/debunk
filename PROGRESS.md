@@ -234,6 +234,9 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   bigger schema change than a one-line patch.
 
 ## Known limits
+- Headers only go to the target's own server (origin.py). A finding that
+  really needs two servers cannot be expressed. A finding refused this way
+  is ERROR, and a run with only ERROR results still exits 0.
 - Timeout is per socket operation, not a total deadline per request
 - System proxy settings are ignored on purpose
 - Retry-After header is not honoured yet (fixed backoff only)

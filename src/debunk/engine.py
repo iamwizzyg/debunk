@@ -3,7 +3,8 @@
 Rules baked in: GET/HEAD only, per-host concurrency cap, per-host delay,
 timeouts, retries with fixed (non-random) backoff on 429/5xx and network
 errors, a response size cap, gzip/deflate decoding, and manual redirect
-following so every hop can be checked against the scope guard.
+following so every hop can be checked against the scope guard. A redirect to
+a different server never carries the finding's headers with it.
 """
 
 from __future__ import annotations
@@ -18,7 +19,8 @@ from dataclasses import dataclass, replace
 from urllib.parse import quote, urljoin, urlsplit
 
 from debunk import __version__
-from debunk.redact import SENSITIVE_HEADERS, redact_headers, redact_url
+from debunk.origin import keeps_credentials
+from debunk.redact import redact_headers, redact_url
 from debunk.schema import ALLOWED_METHODS
 
 _REDIRECT_CODES = (301, 302, 303, 307, 308)
@@ -152,10 +154,8 @@ class Engine:
             if len(hops) > self.config.max_redirects:
                 raise HttpError(f"more than {self.config.max_redirects} redirects")
             target = urljoin(current, location)
-            if urlsplit(target).hostname != urlsplit(current).hostname:
-                sent = {
-                    k: v for k, v in sent.items() if k.lower() not in SENSITIVE_HEADERS
-                }
+            if not keeps_credentials(current, target):
+                sent = {}  # any header may hold a secret, whatever its name
             current = target
 
     def _check(self, url: str) -> None:

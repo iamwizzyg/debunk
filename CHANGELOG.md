@@ -10,6 +10,12 @@ Format follows Keep a Changelog (https://keepachangelog.com/en/1.1.0/).
 - `protected_text` field and `--protected-text` option to prove login
   bypass findings.
 
+### Security
+- A finding whose request.url is on a different server (host, port, or https
+  changed to http) than its target, or whose Host header names another host,
+  is now ERROR and nothing is sent. Before, login headers could go there.
+- Redirects to a different server drop all of the finding's headers.
+
 ### Changed
 - IDOR is only CONFIRMED with victim_text. Findings that were CONFIRMED
   before are now INCONCLUSIVE until you provide it.
