@@ -258,8 +258,12 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   supported and return ERROR, not a false CONFIRMED or UNCONFIRMED.
 - Open redirect checker compares hostname only (port and scheme ignored),
   and does not detect "scheme:host" bypasses with no slashes (e.g.
-  https:evil.com) or JavaScript-driven redirects; these return ERROR or
-  UNCONFIRMED rather than a false positive.
+  https:evil.com); these return ERROR or UNCONFIRMED rather than a false
+  positive.
+- Open redirect does not run JavaScript. A script that appears to navigate
+  to the payload's host is INCONCLUSIVE, even if that line never runs. A
+  script in a separate file, one that reads the address bar itself, or one
+  that builds the URL in an unusual way is not seen (UNCONFIRMED).
 - IDOR checker trusts the tester's setup: it cannot check that the two
   accounts are unrelated or that victim_text is private. A phrase every
   logged-in user can see gives a false CONFIRMED. A WAF 403 reads the same
