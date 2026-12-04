@@ -4,6 +4,9 @@ Rule: all repeats must agree. Any disagreement (including an error mixed with
 a verdict) becomes INCONCLUSIVE, so a flaky result is never CONFIRMED.
 Failures that repeating cannot fix (out of scope, no control request, a bug
 in a checker) stop at once with ERROR.
+
+A finding whose request.url is on a different server than its target is
+ERROR before anything is sent: its headers may hold a real login.
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ from debunk.checkers.base import (
     registry,
 )
 from debunk.engine import BlockedError, Engine, HttpError, ReadOnlyError
+from debunk.origin import host_header_matches, keeps_credentials, server_name
 from debunk.schema import Finding
 
 DEFAULT_REPEATS = 3
@@ -55,6 +59,17 @@ def run_finding(
     checker = reg.get(finding.vuln_class)
     if checker is None:
         return error(f"no checker registered for class {finding.vuln_class}")
+    request = finding.request
+    if request and not keeps_credentials(finding.target, request.url):
+        return error(
+            f"nothing was sent: request.url goes to {server_name(request.url)} "
+            f"but target is {server_name(finding.target)}; make them match"
+        )
+    if request and not host_header_matches(finding.target, request.headers):
+        return error(
+            "nothing was sent: the Host header names a different host than "
+            f"target {server_name(finding.target)}"
+        )
     results: list[Result] = []
     for _ in range(max(1, repeats)):
         ctx = Context(engine, token_url=finding.target)

@@ -117,6 +117,11 @@ UNCONFIRMED.
 
 xss_reflected - sqli_boolean - open_redirect - idor - auth_bypass - file_exposure
 
+`request.url` must be on the same server as `target`: same host and port,
+and not `http` when the target is `https`. Otherwise the finding is ERROR
+and nothing is sent, so a login header cannot reach the wrong server. A
+`Host` header, if given, must name the target's host.
+
 v1 is read-only: every request is GET or HEAD. See SECURITY.md for safe-use
 guidance and how to report a security issue in debunk itself.
 
