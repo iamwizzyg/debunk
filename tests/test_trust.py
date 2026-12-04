@@ -21,9 +21,7 @@ from debunk.classifier import classify_run
 from debunk.engine import Engine, HttpConfig
 from debunk.schema import parse_document
 
-KNOWN_FAILURES = set(
-    "s2".split()
-)
+KNOWN_FAILURES: set[str] = set()
 
 SCRIPT = "<script>alert(1)</script>"
 EVIL = "https://evil.example/"
