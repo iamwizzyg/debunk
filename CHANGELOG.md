@@ -17,6 +17,8 @@ Format follows Keep a Changelog (https://keepachangelog.com/en/1.1.0/).
 - Redirects to a different server drop all of the finding's headers.
 
 ### Changed
+- A run with an INCONCLUSIVE or ERROR finding and nothing CONFIRMED now
+  exits 4. Before, it exited 0, or 1 with --fail-on unconfirmed.
 - IDOR is only CONFIRMED with victim_text. Findings that were CONFIRMED
   before are now INCONCLUSIVE until you provide it.
 - SQL injection asks a second true question before CONFIRMED.

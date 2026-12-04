@@ -131,7 +131,7 @@ def test_scope_blocks_an_out_of_scope_host(tmp_path, capsys):
     # Normalize whitespace: the table reporter wraps long reasons at 80
     # columns, so "out of scope" can be split by a line break + indent.
     collapsed = " ".join(out.split())
-    assert code == 0  # ERROR alone does not fail the build
+    assert code == 4  # nothing was checked, so the build must not pass
     assert "ERROR" in collapsed
     assert "out of scope" in collapsed
 

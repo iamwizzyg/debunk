@@ -261,7 +261,7 @@ class Site(BaseHTTPRequestHandler):
 
 @pytest.mark.parametrize(
     "options, verdict, code",
-    [([], "INCONCLUSIVE", 0), (["--protected-text", PHRASE], "CONFIRMED", 2)],
+    [([], "INCONCLUSIVE", 4), (["--protected-text", PHRASE], "CONFIRMED", 2)],
 )
 def test_command_line_option(tmp_path, capsys, options, verdict, code):
     server = ThreadingHTTPServer(("127.0.0.1", 0), Site)
