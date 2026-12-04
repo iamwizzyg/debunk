@@ -10,7 +10,8 @@ the control also produces, is not treated as an open redirect.
 
 The page is read with an HTML parser, so a refresh tag inside a comment,
 script, template or text box is ignored. One inside <noscript> only works
-with JavaScript off, so it is INCONCLUSIVE, never CONFIRMED.
+with JavaScript off, so it is INCONCLUSIVE, never CONFIRMED. So is a script
+that appears to send the browser there: debunk does not run JavaScript.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from debunk.checkers.base import (
     unconfirmed,
 )
 from debunk.engine import Response
+from debunk.js_redirect import script_redirect
 from debunk.schema import Finding
 
 _REDIRECT_CODES = (301, 302, 303, 307, 308)
@@ -129,6 +131,14 @@ def _host_of(resp: Response, dest: tuple[str, str]) -> str | None:
     return urlsplit(urljoin(resp.url, _normalize(dest[1]))).hostname
 
 
+def _script_target(resp: Response, host: str) -> str | None:
+    """A URL on `host` that a script in an HTML page appears to navigate to."""
+    kind = (resp.header("content-type") or "").lower()
+    if resp.status in _REDIRECT_CODES or (kind and "html" not in kind):
+        return None
+    return script_redirect(resp.text, lambda url: _explicit_host(url) == host)
+
+
 def _server_problem(control: Response, replay: Response) -> Result | None:
     for label, resp in (("control", control), ("replay", replay)):
         if resp.status == 429 or resp.status >= 500:
@@ -176,6 +186,12 @@ class OpenRedirect(Checker):
 
         dest = _destination(replay)
         if dest is None:
+            if _script_target(replay, attacker_host):
+                return inconclusive(
+                    "a script in the page appears to send the browser to "
+                    f"{attacker_host!r}, but debunk does not run JavaScript; "
+                    "open the replay URL in a browser to check"
+                )
             if _find_refresh(replay.text).noscript:
                 return inconclusive(
                     "the only refresh tag is inside <noscript>, so it works "
