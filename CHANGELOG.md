@@ -35,6 +35,8 @@ Format follows Keep a Changelog (https://keepachangelog.com/en/1.1.0/).
 - Open redirect ignores refresh tags in parts of a page that never run.
 - Open redirect no longer reports UNCONFIRMED when a script in the page
   appears to send the browser off-site; it is now INCONCLUSIVE.
+- SQL injection no longer reports UNCONFIRMED when only a small part of a
+  large page changes; it is now INCONCLUSIVE.
 
 ## [0.1.1] - 2026-12-02
 

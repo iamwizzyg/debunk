@@ -58,7 +58,8 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   payload by flipping one recognised boolean pattern (quoted equality,
   numeric equality, or the TRUE keyword; only the first match is flipped).
   Sends true/false/control. CONFIRMED needs true != false AND false ~
-  baseline. true == false is UNCONFIRMED. true != false but false !~
+  baseline. UNCONFIRMED only when true and false are identical after
+  masking; a small difference is INCONCLUSIVE. true != false but false !~
   baseline is INCONCLUSIVE (may be error-based SQLi or unrelated input
   handling). Known DB error text is extra evidence only, never decisive.
   A payload with no recognised pattern returns ERROR, not a guess.
@@ -253,6 +254,9 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   stored XSS and payloads that break out of JS strings are out of scope
   (the last are INCONCLUSIVE). A new on...= handler is counted even if that
   event can never fire on that element, which can give a false CONFIRMED.
+- On a page where only a small part changes, SQLi is never CONFIRMED. A
+  page with a clock, advert or other changing text is INCONCLUSIVE, not
+  UNCONFIRMED. Injection that only reorders results is not seen.
 - SQLi checker only recognises three boolean patterns and flips the first
   match; time-based, UNION-based and numeric-range payloads are not
   supported and return ERROR, not a false CONFIRMED or UNCONFIRMED.

@@ -226,3 +226,34 @@ def test_problem_on_the_second_true_request_is_inconclusive(code, text):
     )
     assert result.verdict is Verdict.INCONCLUSIVE
     assert text in result.reason
+
+
+MENU = " ".join(f"word{n}" for n in range(300))
+
+
+def test_small_real_change_on_a_large_page_is_inconclusive():
+    result, engine = run(
+        lambda q: f"{MENU} <li>a</li> <li>b</li>" if is_true(q) else MENU,
+        TRUE_PAYLOAD,
+    )
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "the way SQL injection would" in result.reason
+    assert len(engine.methods) == 4
+
+
+def test_small_random_change_is_inconclusive_never_confirmed():
+    count = iter(range(100))
+    result, _ = run(lambda q: f"{MENU} visit {next(count)}", TRUE_PAYLOAD)
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "no clear pattern" in result.reason
+
+
+def test_alternating_content_is_never_confirmed():
+    count = iter(range(100))
+    result, _ = run(lambda q: f"{MENU} advert{next(count) % 2}", TRUE_PAYLOAD)
+    assert result.verdict is Verdict.INCONCLUSIVE
+
+
+def test_identical_large_page_is_unconfirmed():
+    result, _ = run(lambda q: MENU, TRUE_PAYLOAD)
+    assert result.verdict is Verdict.UNCONFIRMED

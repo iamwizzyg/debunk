@@ -12,6 +12,11 @@ A text search can pass that test by accident, for example when a page
 contains the words "1=1". So before CONFIRMED, a fourth request sends a
 different always-true comparison (73519=73519). A database answers it like
 the original; anything else is INCONCLUSIVE.
+
+On a large page, real result rows can be a tiny share of the text, so "mostly
+the same" is not "the same". UNCONFIRMED needs the true and false responses to
+be identical after masking. A small difference is INCONCLUSIVE: it is too
+easy for changing page content to imitate to ever be CONFIRMED.
 """
 
 from __future__ import annotations
@@ -158,6 +163,23 @@ def _server_problem(
     return None
 
 
+def _small_difference(
+    follows_pattern: bool, summary: str, extra: list[str]
+) -> Result:
+    if follows_pattern:
+        reason = (
+            "only a small part of the page changes, but it changes the way "
+            "SQL injection would: two true conditions match each other and "
+            "the false one matches the normal page; check it by hand"
+        )
+    else:
+        reason = (
+            "the true and false responses differ only slightly, with no clear "
+            "pattern; this may be changing page content, so check it by hand"
+        )
+    return inconclusive(reason, f"true vs false: {summary}", *extra)
+
+
 @register
 class BooleanSqli(Checker):
     vuln_class = "sqli_boolean"
@@ -194,7 +216,11 @@ class BooleanSqli(Checker):
 
         diff_tf = compare(true_resp, false_resp, payload, false_payload)
         extra = _error_evidence(control_resp, true_resp, false_resp)
-        if same_page(diff_tf):
+        if diff_tf.identical:
+            if diff_tf.truncated:
+                return inconclusive(
+                    "the page is too large to compare in full; check it by hand"
+                )
             return unconfirmed(
                 "the true and false conditions produced the same "
                 "response; this parameter does not appear to control "
@@ -202,6 +228,19 @@ class BooleanSqli(Checker):
                 diff_tf.summary(),
             )
         diff_fc = compare(control_resp, false_resp, CONTROL_VALUE, false_payload)
+        if same_page(diff_tf):
+            second = _second_true(payload)
+            second_resp = ctx.send(
+                replace(control_request(finding, second), method="GET")
+            )
+            problem = _server_problem(control_resp, ("second-true", second_resp))
+            if problem is not None:
+                return problem
+            diff_st = compare(true_resp, second_resp, payload, second)
+            follows = diff_st.identical and diff_fc.identical
+            return _small_difference(
+                follows and not second_resp.truncated, diff_tf.summary(), extra
+            )
         evidence = (
             f"true vs false: {diff_tf.summary()}",
             f"false vs baseline: {diff_fc.summary()}",
