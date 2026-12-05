@@ -13,6 +13,7 @@ from debunk import __version__
 from debunk.adapters.base import AdapterError
 from debunk.adapters.base import registry as adapter_registry
 from debunk.classifier import Report, classify_run
+from debunk.draft import write_draft
 from debunk.engine import Engine, HttpConfig
 from debunk.reporters.base import registry as reporter_registry
 from debunk.runner import DEFAULT_REPEATS
@@ -51,6 +52,14 @@ def build_parser() -> argparse.ArgumentParser:
         choices=sorted(adapter_registry.names()),
         default="generic",
         help="input format (default: generic)",
+    )
+    parser.add_argument(
+        "--draft",
+        metavar="FILE",
+        help=(
+            "with --format strix: write a draft findings file to FILE and "
+            "send nothing"
+        ),
     )
     parser.add_argument(
         "--scope",
@@ -199,6 +208,12 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
     try:
+        if args.draft:
+            if args.format != "strix":
+                raise AdapterError("--draft only works with --format strix")
+            draft = adapter_registry.get("strix").draft(args.path)
+            print(write_draft(draft, args.draft))
+            return 0 if draft.added else 3
         report = _run(args)
     except (SchemaError, AdapterError, ScopeError) as exc:
         print(f"debunk: {exc}", file=sys.stderr)
