@@ -56,9 +56,12 @@ def fast_args(*extra):
     return ["--delay", "0", "--retries", "0", "--repeats", "1", *extra]
 
 
-def test_bare_invocation_prints_help_and_exits_zero(capsys):
-    assert main([]) == 0
-    assert "usage: debunk" in capsys.readouterr().out
+def test_bare_invocation_is_not_a_success(capsys):
+    assert main([]) == 3
+    printed = capsys.readouterr()
+    assert "usage: debunk" in printed.err
+    assert "nothing was tested" in printed.err
+    assert printed.out == ""
 
 
 def test_version_flag_still_works():

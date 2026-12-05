@@ -107,6 +107,7 @@ class FindingReport:
 class Report:
     findings: tuple[FindingReport, ...]
     unparsed: tuple[FindingReport, ...] = ()
+    fail_on: str | None = None  # the --fail-on option
 
     @property
     def all(self) -> tuple[FindingReport, ...]:
@@ -143,6 +144,15 @@ class Report:
         if self.unconfirmed:
             return 1
         return 0
+
+    @property
+    def process_exit_code(self) -> int:
+        """What the command exits with. Only UNCONFIRMED findings exit 0
+        unless --fail-on unconfirmed; codes 2 and 4 are never lowered."""
+        code = self.exit_code
+        if code == 1 and self.fail_on != "unconfirmed":
+            return 0
+        return code
 
 
 def classify_run(
