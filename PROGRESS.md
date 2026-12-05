@@ -8,8 +8,7 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
 ## Decisions
 - Name: debunk (free on PyPI and GitHub, checked 2026-11-26)
 - Users: bug bounty hunters and solo pentesters first, CI reviewers second
-- Agent: Strix v1.7.1 (strix_runs/<run>); strict validator, version-gated,
-  fails loudly on shape mismatch
+- Agent: Strix v1.7.1 (strix_runs/<run>), as a draft step: see Adapters
 - Zero runtime dependencies (Python stdlib only); dev-only: pytest, ruff
 - Read-only in v1: GET/HEAD only, no --allow-writes (writes are v0.2)
 - Exit codes: 0 clean, 1 only unconfirmed, 2 any confirmed, 3 runtime error,
@@ -196,7 +195,7 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
 - Step 13: checkers/auth.py (auth bypass) and tests
 - Step 14: checkers/file_exposure.py and tests -- all six v1 checkers done
 - Step 15: adapters/base.py (Adapter, registry), adapters/generic.py, tests
-- Step 16: adapters/strix.py (provisional format) and tests
+- Step 16: adapters/strix.py and tests (since rewritten as a draft step)
 - Step 17: classifier.py (Report, exit_code, Cloudflare detection) and tests
 - Step 18: reporters/base.py, reporters/table.py (default output,
   summary line wraps too) and tests
@@ -212,7 +211,9 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   the suite); known-first-party added to ruff's isort config
 
 ## Next
-- Step 24: README, CHANGELOG, CONTRIBUTING
+- Try all six checks against OWASP Juice Shop (a local practice app)
+- Ask a few real testers to try it
+- Only then release 0.2.0, labelled experimental
 
 ## Known broken
 - Fixed: --concurrency 0 used to hang forever (BoundedSemaphore(0) can

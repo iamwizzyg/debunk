@@ -37,7 +37,7 @@ class JsonReporter(Reporter):
         summary = {
             "total": len(report.all),
             **{v.value: report.count(v) for v in Verdict},
-            "exit_code": report.exit_code,
+            "exit_code": report.process_exit_code,
         }
         data: dict = {"summary": summary}
         if not quiet:

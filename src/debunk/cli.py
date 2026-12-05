@@ -184,23 +184,14 @@ def _run(args: argparse.Namespace) -> Report:
     return classify_run(findings, engine, load_result.errors, repeats=args.repeats)
 
 
-def _effective_exit_code(report: Report, fail_on: str | None) -> int:
-    """CLI-level policy on top of Report.exit_code: by default, a run with
-    only UNCONFIRMED findings exits 0 (nothing of note for a human to act
-    on). --fail-on unconfirmed makes that run exit 1. Codes 2 (confirmed)
-    and 4 (could not be judged) are never downgraded."""
-    code = report.exit_code
-    if code == 1 and fail_on != "unconfirmed":
-        return 0
-    return code
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.path is None:
-        parser.print_help()
-        return 0
+        # Not 0: in a pipeline an unset variable must not look like success.
+        parser.print_help(sys.stderr)
+        print("debunk: no findings file given; nothing was tested", file=sys.stderr)
+        return 3
     if args.show_secrets:
         print(
             "debunk: --show-secrets is not implemented yet; output is "
@@ -214,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
             draft = adapter_registry.get("strix").draft(args.path)
             print(write_draft(draft, args.draft))
             return 0 if draft.added else 3
-        report = _run(args)
+        report = replace(_run(args), fail_on=args.fail_on)
     except (SchemaError, AdapterError, ScopeError) as exc:
         print(f"debunk: {exc}", file=sys.stderr)
         return 3
@@ -225,4 +216,4 @@ def main(argv: list[str] | None = None) -> int:
     reporter = _select_reporter(args)
     output = reporter.render(report, quiet=args.quiet)
     print(output, end="")
-    return _effective_exit_code(report, args.fail_on)
+    return report.process_exit_code

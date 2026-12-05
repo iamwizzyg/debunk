@@ -14,6 +14,61 @@ are worth your time before you submit, fix, or ignore them.
 > to break the tool, so they are not real-world error rates. The cases are in
 > `tests/test_trust.py`.
 
+> This page describes the code on GitHub. The release on PyPI (0.1.1) is
+> older and does not have these fixes or options.
+
+## Writing a findings file
+
+debunk reads a JSON file listing what to re-test. Save this as
+`findings.json`, replace the address with a site you are allowed to test,
+and run `debunk findings.json`:
+
+    {
+      "schema_version": 1,
+      "findings": [
+        {
+          "id": "f1",
+          "class": "xss_reflected",
+          "target": "https://example.com/search",
+          "parameter": "q",
+          "payload": "<script>alert(1)</script>"
+        }
+      ]
+    }
+
+Every finding needs `id` (unique), `class` and `target`. A misspelled or
+unknown field is an error.
+
+| Field | What it is |
+|-------|------------|
+| `class` | One of the six names in the table below |
+| `target` | The `http` or `https` address |
+| `parameter` | The name in the query string (`?q=...`) that was attacked |
+| `payload` | The value that was sent there |
+| `request` | Optional: `method` (GET or HEAD), `url`, `headers` (a login) |
+| `title`, `evidence` | Optional notes; they do not affect the verdict |
+| `victim_text` | `idor` proof, explained below |
+| `protected_text` | `auth_bypass` proof, explained below |
+
+| `class` | Give it | Example payload |
+|---------|---------|-----------------|
+| `xss_reflected` | `parameter`, `payload` | `<script>alert(1)</script>` |
+| `sqli_boolean` | `parameter`, a condition that is true | `x' OR '1'='1` |
+| `open_redirect` | `parameter`, an outside address | `https://evil.example/` |
+| `idor` | `parameter`, the other record's id, `victim_text` | `1002` |
+| `auth_bypass` | `request` that got in, `protected_text` | none |
+| `file_exposure` | the file's address as `target` | none |
+
+Three things that catch people out:
+
+- When you give a `request`, debunk sends its `url` as written. Put the
+  payload in that URL as well as in `payload`.
+- `parameter` means a query string parameter. If the attack is in the path
+  (`/users/1002`), give a `request` whose `url` already contains it, and
+  leave `parameter` out.
+- For `sqli_boolean`, start the payload with a value that matches no record
+  (the `x` above), so that the false version finds nothing.
+
 ## From a Strix run (experimental)
 
     debunk strix_runs/<run> --format strix --draft findings.json
@@ -52,7 +107,6 @@ or, inside a virtual environment:
                               directory (--format strix)
 
       --draft FILE           strix only: write a draft findings file
-
       --format {generic,strix}   input format (default: generic)
       --scope FILE           only contact hosts listed in FILE
       --victim-text TEXT     idor only: phrase that proves whose record it is
@@ -129,6 +183,8 @@ UNCONFIRMED.
 | 2    | At least one CONFIRMED finding |
 | 3    | debunk itself failed to run (bad input, scope file, etc.)  |
 | 4    | Nothing CONFIRMED, but some finding is INCONCLUSIVE or ERROR: a human must look |
+
+Running `debunk` with no path exits 3.
 
 A mistyped option also exits 2 (the argument parser's own convention).
 

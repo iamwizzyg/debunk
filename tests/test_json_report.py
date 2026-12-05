@@ -108,3 +108,10 @@ def test_output_ends_with_a_single_trailing_newline():
     out = JsonReporter().render(Report(()))
     assert out.endswith("\n")
     assert not out.endswith("\n\n")
+
+
+def test_json_exit_code_is_the_one_the_command_exits_with():
+    only = (finding(verdict=Verdict.UNCONFIRMED),)
+    for fail_on, code in ((None, 0), ("unconfirmed", 1)):
+        out = JsonReporter().render(Report(only, fail_on=fail_on))
+        assert json.loads(out)["summary"]["exit_code"] == code
