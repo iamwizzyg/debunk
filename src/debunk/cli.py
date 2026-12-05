@@ -12,6 +12,7 @@ import debunk.reporters  # noqa: F401  (registers reporters on import)
 from debunk import __version__
 from debunk.adapters.base import AdapterError
 from debunk.adapters.base import registry as adapter_registry
+from debunk.banner import render as render_banner
 from debunk.classifier import Report, classify_run
 from debunk.draft import write_draft
 from debunk.engine import Engine, HttpConfig
@@ -33,8 +34,17 @@ def _positive_int(raw: str) -> int:
     return value
 
 
+class _Parser(argparse.ArgumentParser):
+    def print_help(self, file=None) -> None:
+        stream = file or sys.stdout
+        banner = render_banner(stream)
+        if banner:
+            stream.write(banner)
+        super().print_help(file)
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog="debunk",
         description="Re-test AI pentest agent findings before you trust them.",
     )

@@ -6,6 +6,8 @@ Format follows Keep a Changelog (https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- A name banner above the help text, in a terminal only. It is never in
+  piped output or reports.
 - `--draft` writes a draft findings file from a Strix 1.7.1 run. It replaces
   the old strix input, which looked for files Strix does not write.
 - `victim_text` field and `--victim-text` option to prove IDOR findings.
