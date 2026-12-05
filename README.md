@@ -12,8 +12,22 @@ are worth your time before you submit, fix, or ignore them.
 > 17 deliberately tricky safe pages, and reported UNCONFIRMED on 6 of 14 real
 > holes. All six checks raised at least one false alarm. These were designed
 > to break the tool, so they are not real-world error rates. The cases are in
-> `tests/test_trust.py`. The `strix` input format also does not match the
-> files that Strix 1.7.1 writes.
+> `tests/test_trust.py`.
+
+## From a Strix run (experimental)
+
+    debunk strix_runs/<run> --format strix --draft findings.json
+
+This sends nothing. It reads `vulnerabilities.json` as written by Strix 1.7.1
+and drafts one entry per report it understands. Strix does not record which
+parameter was attacked or what was sent, so fill those in (the command lists
+what each entry needs), then run `debunk findings.json`. Reports it cannot
+convert are listed with the reason. If you add a `request` block, for example
+to send a login, put the payload in its `url` too: debunk sends that block as
+it stands. Addresses are copied from the report, so check them first.
+
+Not yet tried on the output of a real scan, and not in the 0.1.1 release on
+PyPI.
 
 ## Install
 
@@ -36,6 +50,8 @@ or, inside a virtual environment:
 
       PATH                   findings file (--format generic) or run
                               directory (--format strix)
+
+      --draft FILE           strix only: write a draft findings file
 
       --format {generic,strix}   input format (default: generic)
       --scope FILE           only contact hosts listed in FILE

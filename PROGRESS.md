@@ -93,15 +93,11 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   a schema.LoadResult. Adapters never send network requests; they only
   read from disk. Generic adapter (adapters/generic.py) is a thin wrapper
   around schema.load_file -- all parsing already happened in step 5.
-- Strix adapter (adapters/strix.py): PROVISIONAL format, not yet confirmed
-  against a real Strix v1.7.1 export (Strix's real shape is unconfirmed).
-  Expects strix_runs/<run>/manifest.json with strix_version starting
-  "1.7." and strix_runs/<run>/findings.json with {"findings": [...]}.
-  CLASS_MAP translates Strix's vulnerability_type strings into debunk's
-  classes; an unrecognised type is a per-entry error, not a crash. Any
-  mismatch with real Strix output (wrong filenames, field names, or
-  vocabulary) will raise a clear AdapterError naming what was expected --
-  update CLASS_MAP/field names there once a real sample is available.
+- Strix adapter (adapters/strix.py): reads vulnerabilities.json as Strix
+  1.7.1 writes it and makes a draft findings file (--draft, draft.py). It
+  sends nothing. Reports carry no parameter or payload and debunk does not
+  guess them; a person fills them in. CWE_CLASSES maps CWE ids to checks;
+  anything unmapped is listed with a reason.
 - Classifier (classifier.py): classify_run(findings, engine, load_errors,
   repeats, reg, detect_cloudflare) ties step-8's runner and step 5/16's
   FindingError together into one Report. FindingReport covers both a
@@ -285,11 +281,10 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   type not in the list (e.g. an unusual proprietary config format) returns
   UNCONFIRMED rather than CONFIRMED. Binary files (keystores, pickled data)
   are not checked for secrets, only text content.
-- Strix adapter format (filenames, field names, vulnerability_type
-  vocabulary) is a provisional best guess, UNCONFIRMED against a real
-  Strix v1.7.1 export. A real sample's directory listing (file names, and
-  one example finding with field names, with any secrets redacted) is the
-  fastest way to correct this adapter if it rejects real Strix output.
+- Strix drafts are untried on a real scan. Formats come from Strix 1.7.1's
+  source and its report writer. Broad CWE ids (200, 862) and POST findings
+  are not converted. An endpoint written as prose is not converted. A
+  localhost target may be recorded by Strix as host.docker.internal.
 - Cloudflare detection is a heuristic over English-language challenge
   text and one header; other anti-bot vendors (Akamai, Incapsula...) or a
   future Cloudflare page redesign are not recognised and would surface as
