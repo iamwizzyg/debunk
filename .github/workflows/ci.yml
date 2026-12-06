@@ -23,6 +23,12 @@ jobs:
       - name: Install debunk with dev dependencies
         run: pip install -e ".[dev]"
 
+      - name: Install the browser add-on (one Python version only)
+        if: matrix.python-version == '3.12'
+        run: |
+          pip install -e ".[browser]"
+          playwright install --with-deps chromium
+
       - name: Lint (ruff)
         run: ruff check .
 

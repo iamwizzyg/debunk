@@ -246,6 +246,9 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
 - Catch-all detection (server says 200 to everything) is implemented per
   checker where needed (xss, redirect, idor, auth, file_exposure)
 - Diff is order-insensitive: reordered but identical content counts as same
+- --browser only covers xss_reflected with the attack after "#". It needs
+  a dialog (alert, confirm, prompt) to CONFIRM; no dialog is INCONCLUSIVE.
+  Query-string DOM XSS is not browser-tested.
 - XSS checker never runs JavaScript: CONFIRMED means executable markup was
   injected, not that a browser definitely ran it. DOM XSS, mutation XSS,
   stored XSS and payloads that break out of JS strings are out of scope

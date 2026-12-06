@@ -92,6 +92,27 @@ or, inside a virtual environment:
 
     pip install debunk
 
+### Optional: test "#" attacks in a real browser
+
+Some cross-site scripting (XSS) holes only exist in the browser: the
+attack sits after "#" in the address, which never reaches the server.
+Without a browser debunk reports these as INCONCLUSIVE. To test them:
+
+    pip install "debunk[browser]"
+    playwright install chromium
+
+    debunk findings.json --browser
+
+The download is a few hundred MB. The browser is locked: it only does GET
+and HEAD, only talks to the target's own server, and gets your finding's
+headers only there. Limits:
+- Only xss_reflected findings with the attack after "#" go to the browser.
+- CONFIRMED needs the page to open a dialog (alert, confirm or prompt),
+  so the payload must call one. If no dialog opens the result is
+  INCONCLUSIVE, not UNCONFIRMED.
+- A script that reads the query string (after "?") is not browser-tested.
+- Without the add-on, `--browser` exits 3 and says how to install it.
+
 ## Example
 
     $ debunk /tmp/f.json

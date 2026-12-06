@@ -13,6 +13,7 @@ from debunk import __version__
 from debunk.adapters.base import AdapterError
 from debunk.adapters.base import registry as adapter_registry
 from debunk.banner import render as render_banner
+from debunk.browser import BrowserSession, BrowserUnavailable
 from debunk.classifier import Report, classify_run
 from debunk.draft import write_draft
 from debunk.engine import Engine, HttpConfig
@@ -92,6 +93,14 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "for auth_bypass findings: a phrase found only on the protected "
             "page; used when a finding has no protected_text of its own"
+        ),
+    )
+    parser.add_argument(
+        "--browser",
+        action="store_true",
+        help=(
+            "test attacks that sit after # in the address in a real, locked "
+            "browser (needs the browser add-on; see README)"
         ),
     )
     parser.add_argument(
@@ -191,6 +200,11 @@ def _run(args: argparse.Namespace) -> Report:
     )
     engine = Engine(config, guard=guard)
     findings = [_with_proof(f, args) for f in load_result.findings]
+    if args.browser:
+        with BrowserSession(guard, args.insecure, args.timeout) as session:
+            return classify_run(
+                findings, engine, load_result.errors, args.repeats, browser=session
+            )
     return classify_run(findings, engine, load_result.errors, repeats=args.repeats)
 
 
@@ -216,7 +230,7 @@ def main(argv: list[str] | None = None) -> int:
             print(write_draft(draft, args.draft))
             return 0 if draft.added else 3
         report = replace(_run(args), fail_on=args.fail_on)
-    except (SchemaError, AdapterError, ScopeError) as exc:
+    except (SchemaError, AdapterError, ScopeError, BrowserUnavailable) as exc:
         print(f"debunk: {exc}", file=sys.stderr)
         return 3
     except Exception as exc:  # last resort: never crash with a traceback

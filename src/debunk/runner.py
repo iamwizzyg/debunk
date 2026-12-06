@@ -15,6 +15,8 @@ from collections import Counter
 from dataclasses import replace
 
 from debunk.baseline import BaselineError
+from debunk.browser import BrowserSession
+from debunk.browser_xss import check_in_browser
 from debunk.checkers.base import (
     Context,
     Registry,
@@ -55,6 +57,7 @@ def run_finding(
     engine: Engine,
     repeats: int = DEFAULT_REPEATS,
     reg: Registry | None = None,
+    browser: BrowserSession | None = None,
 ) -> Result:
     """Check one finding `repeats` times and return the combined result."""
     reg = registry if reg is None else reg
@@ -72,17 +75,28 @@ def run_finding(
             "nothing was sent: the Host header names a different host than "
             f"target {server_name(finding.target)}"
         )
+    in_browser = False
     if attack_after_hash(finding):
-        return inconclusive(
-            'nothing was sent: the attack is after "#" in the address, '
-            "which never reaches the server, and debunk does not run "
-            "JavaScript; check it in a browser"
-        )
+        in_browser = browser is not None and finding.vuln_class == "xss_reflected"
+        if not in_browser:
+            hint = (
+                "; debunk --browser can test this"
+                if finding.vuln_class == "xss_reflected"
+                else "; check it in a browser"
+            )
+            return inconclusive(
+                'nothing was sent: the attack is after "#" in the address, '
+                "which never reaches the server, and debunk does not run "
+                "JavaScript" + hint
+            )
     results: list[Result] = []
     for _ in range(max(1, repeats)):
         ctx = Context(engine, token_url=finding.target)
         try:
-            results.append(checker.check(finding, ctx))
+            if in_browser:
+                results.append(check_in_browser(finding, browser))
+            else:
+                results.append(checker.check(finding, ctx))
         except (BlockedError, BaselineError, ReadOnlyError) as exc:
             return error(str(exc))
         except HttpError as exc:
