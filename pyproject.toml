@@ -15,6 +15,7 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["jsonschema", "pytest", "ruff"]
+browser = ["playwright>=1.48"]
 
 [project.scripts]
 debunk = "debunk.cli:main"

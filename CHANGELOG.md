@@ -6,6 +6,8 @@ Format follows Keep a Changelog (https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `--browser` (optional add-on, `pip install "debunk[browser]"`) tests
+  cross-site scripting that sits after "#" in a locked real browser.
 - A name banner above the help text, in a terminal only. It is never in
   piped output or reports.
 - `--draft` writes a draft findings file from a Strix 1.7.1 run. It replaces

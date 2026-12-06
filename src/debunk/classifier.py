@@ -162,12 +162,13 @@ def classify_run(
     repeats: int = DEFAULT_REPEATS,
     reg: Registry | None = None,
     detect_cloudflare: bool = True,
+    browser=None,
 ) -> Report:
     """Check every finding and build the run's Report."""
     checking_engine = _ChallengeDetectingEngine(engine) if detect_cloudflare else engine
     reports = tuple(
         FindingReport.from_result(
-            finding, run_finding(finding, checking_engine, repeats, reg)
+            finding, run_finding(finding, checking_engine, repeats, reg, browser)
         )
         for finding in findings
     )
