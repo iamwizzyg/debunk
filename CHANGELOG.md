@@ -15,6 +15,11 @@ Format follows Keep a Changelog (https://keepachangelog.com/en/1.1.0/).
   bypass findings.
 
 ### Security
+- An IPv6 address with no port, such as http://[::1:8080]/, could be sent
+  to another host or port. Fixed.
+- Without a parameter, debunk could swap the payload text inside the
+  server name and send the finding's headers to another server. 0.1.1 has
+  this flaw.
 - A finding whose request.url is on a different server (host, port, or https
   changed to http) than its target, or whose Host header names another host,
   is now ERROR and nothing is sent. Before, login headers could go there.
@@ -33,6 +38,12 @@ Format follows Keep a Changelog (https://keepachangelog.com/en/1.1.0/).
   was not refused is INCONCLUSIVE.
 
 ### Fixed
+- An attack placed after "#" in the address is INCONCLUSIVE and nothing
+  is sent. Before, a real browser-side XSS was UNCONFIRMED.
+- A file debunk does not recognise is INCONCLUSIVE if it really downloads.
+  Before, exposed documents and logs were UNCONFIRMED.
+- Open redirect is only CONFIRMED if a made-up address is obeyed too, so
+  an address a site allows on purpose is no longer CONFIRMED.
 - File exposure now finds secrets in JSON config files and a detached
   .git/HEAD.
 - XSS no longer confirms markup inside a template, non-JavaScript scripts,

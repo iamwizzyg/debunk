@@ -21,10 +21,12 @@ from debunk.checkers.base import (
     Result,
     Verdict,
     error,
+    inconclusive,
     make_result,
     registry,
 )
 from debunk.engine import BlockedError, Engine, HttpError, ReadOnlyError
+from debunk.fragment import attack_after_hash
 from debunk.origin import host_header_matches, keeps_credentials, server_name
 from debunk.schema import Finding
 
@@ -69,6 +71,12 @@ def run_finding(
         return error(
             "nothing was sent: the Host header names a different host than "
             f"target {server_name(finding.target)}"
+        )
+    if attack_after_hash(finding):
+        return inconclusive(
+            'nothing was sent: the attack is after "#" in the address, '
+            "which never reaches the server, and debunk does not run "
+            "JavaScript; check it in a browser"
         )
     results: list[Result] = []
     for _ in range(max(1, repeats)):

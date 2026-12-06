@@ -122,6 +122,18 @@ or, inside a virtual environment:
       --fail-on unconfirmed  also exit 1 when only UNCONFIRMED findings are present
       -q, --quiet            print only the summary line
 
+### When debunk says "check by hand"
+
+debunk does not run a browser, and says INCONCLUSIVE rather than guess:
+
+- The attack is after `#` in the address. Open it in a browser.
+- A file downloads that debunk does not recognise. Open it and look.
+- A redirect goes to the named address but not to a made-up one. The site
+  may allow that address on purpose.
+
+UNCONFIRMED means this request did not show the problem. It does not mean
+the site is safe.
+
 ### Testing IDOR findings
 
 One login cannot show who owns a record, so debunk only says CONFIRMED for

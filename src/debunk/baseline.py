@@ -7,6 +7,7 @@ compared. This module only builds requests; it never sends them.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field, replace
 from urllib.parse import quote, quote_plus, unquote_plus, urlsplit, urlunsplit
 
@@ -49,10 +50,24 @@ def swap_param(url: str, name: str, value: str) -> str:
 
 
 def _swap_payload(url: str, payload: str, value: str) -> str | None:
-    """Replace the payload text inside a URL (raw or percent-encoded)."""
+    """Replace the payload text inside a URL (raw or percent-encoded).
+
+    Only what comes after the server name is ever changed: the request
+    carries the finding's headers, which must not reach another server.
+    A whole path part or value is preferred, then the last occurrence, so
+    that id 1 in /v1/users/1 means the user and not the "v1".
+    """
+    netloc = urlsplit(url).netloc
+    start = url.find(netloc, url.find("//") + 2) + len(netloc)
+    server, rest = url[:start], url[start:]
     for candidate in (payload, quote(payload, safe=""), quote_plus(payload)):
-        if candidate and candidate in url:
-            return url.replace(candidate, quote(value, safe=""), 1)
+        if not candidate or candidate not in rest:
+            continue
+        whole = rf"(?<=[/=]){re.escape(candidate)}(?=$|[/?&#;.])"
+        matches = [match.start() for match in re.finditer(whole, rest)]
+        at = matches[-1] if matches else rest.rfind(candidate)
+        after = rest[at + len(candidate) :]
+        return server + rest[:at] + quote(value, safe="") + after
     return None
 
 

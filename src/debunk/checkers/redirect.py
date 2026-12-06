@@ -4,7 +4,9 @@ Replays the agent's payload (a URL meant to send victims off-site), with
 follow=False so the 3xx itself can be inspected, and a harmless control.
 CONFIRMED needs the replay to redirect -- by a 3xx Location header or a
 <meta http-equiv="refresh"> tag -- to the external host the payload names,
-while the control does not redirect there. A redirect back to the target's
+while the control does not redirect there. It also needs the server to
+obey a made-up address (redirect_probe.py): otherwise the named one may be
+allowed on purpose. A redirect back to the target's
 own host, to a different host than the payload named, or a fixed redirect
 the control also produces, is not treated as an open redirect.
 
@@ -33,6 +35,7 @@ from debunk.checkers.base import (
 )
 from debunk.engine import Response
 from debunk.js_redirect import script_redirect
+from debunk.redirect_probe import made_up_variants
 from debunk.schema import Finding
 
 _REDIRECT_CODES = (301, 302, 303, 307, 308)
@@ -154,6 +157,16 @@ def _server_problem(control: Response, replay: Response) -> Result | None:
     return None
 
 
+def _obeys_made_up_address(finding: Finding, host: str, ctx: Context) -> bool:
+    for payload, new_host in made_up_variants(finding.payload, host):
+        probe = replace(control_request(finding, payload), method="GET")
+        resp = ctx.send(probe, follow=False)
+        dest = _destination(resp)
+        if dest is not None and _host_of(resp, dest) == new_host:
+            return True
+    return False
+
+
 @register
 class OpenRedirect(Checker):
     vuln_class = "open_redirect"
@@ -230,8 +243,15 @@ class OpenRedirect(Checker):
                 "by the payload"
             )
 
+        if not _obeys_made_up_address(finding, host, ctx):
+            return inconclusive(
+                f"replay redirects to {host!r}, but made-up addresses were "
+                "not obeyed, so it may be allowed on purpose; check it by hand",
+                f"{source}: {raw_location}",
+            )
+
         return confirmed(
             f"replay redirects off-site via its {source} to the host the "
-            "payload named, and the control does not",
+            "payload named and to a made-up one; the control does not",
             f"{source}: {raw_location}",
         )

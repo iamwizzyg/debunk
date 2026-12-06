@@ -69,13 +69,13 @@ def test_possible_secret_in_json_is_inconclusive(body):
     assert serve("/config.json", body) is Verdict.INCONCLUSIVE
 
 
-def test_json_with_no_secret_is_unconfirmed():
-    assert serve("/config.json", '{"theme": "dark"}') is Verdict.UNCONFIRMED
+def test_json_with_no_secret_is_inconclusive():
+    assert serve("/config.json", '{"theme": "dark"}') is Verdict.INCONCLUSIVE
 
 
 def test_very_deep_json_does_not_crash():
     body = '{"a":' * 100_000 + "1" + "}" * 100_000
-    assert serve("/config.json", body) is Verdict.UNCONFIRMED
+    assert serve("/config.json", body) is Verdict.INCONCLUSIVE
 
 
 @pytest.mark.parametrize("commit", [COMMIT, "ab" * 32])
