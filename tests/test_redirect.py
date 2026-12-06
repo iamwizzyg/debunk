@@ -41,6 +41,13 @@ def finding(payload, **kw):
     return Finding(**fields)
 
 
+def echo(q, url, fallback=200):
+    """An open redirect: sends the browser wherever it is told."""
+    if q.startswith("https://"):
+        return resp(url, 302, q)
+    return resp(url, fallback)
+
+
 def run(respond, payload=f"{ATTACKER}/"):
     engine = FakeEngine(respond)
     result = OpenRedirect().check(finding(payload), Context(engine))
@@ -68,23 +75,17 @@ def test_explicit_host_parsing(url, expected):
 
 
 def test_confirmed_via_location_header_and_control_does_not_redirect():
-    def respond(q, url):
-        if q == f"{ATTACKER}/":
-            return resp(url, 302, f"{ATTACKER}/")
-        return resp(url, 200)
-
-    result, engine = run(respond)
+    result, engine = run(echo)
     assert result.verdict is Verdict.CONFIRMED
-    assert engine.methods == ["GET", "GET"]
-    assert engine.follows == [False, False]
+    assert engine.methods == ["GET", "GET", "GET"]
+    assert engine.follows == [False, False, False]
     assert "Location header" in " ".join(result.evidence)
 
 
 def test_confirmed_via_meta_refresh_attribute_order_independent():
-    body = f'<meta content="0;url={ATTACKER}/" http-equiv="refresh">'
-
     def respond(q, url):
-        if q == f"{ATTACKER}/":
+        if q.startswith("https://"):
+            body = f'<meta content="0;url={q}" http-equiv="refresh">'
             return resp(url, 200, body=body)
         return resp(url, 200, body="<p>hi</p>")
 
@@ -132,8 +133,8 @@ def test_control_also_redirecting_offsite_is_inconclusive():
 
 def test_control_redirecting_elsewhere_does_not_block_confirmed():
     def respond(q, url):
-        if "evil" in q:
-            return resp(url, 302, f"{ATTACKER}/")
+        if q.startswith("https://"):
+            return resp(url, 302, q)
         return resp(url, 302, "https://e.com/login")
 
     result, _ = run(respond)
@@ -183,18 +184,13 @@ def test_payload_naming_the_targets_own_host_is_an_error():
 
 
 def test_head_request_is_sent_as_get():
-    def respond(q, url):
-        if "evil" in q:
-            return resp(url, 302, f"{ATTACKER}/")
-        return resp(url, 200)
-
-    engine = FakeEngine(respond)
+    engine = FakeEngine(echo)
     from debunk.schema import Request
 
     req = Request("HEAD", f"https://e.com/go?dest={ATTACKER}/")
     f = finding(f"{ATTACKER}/", request=req)
     result = OpenRedirect().check(f, Context(engine))
-    assert engine.methods == ["GET", "GET"]
+    assert engine.methods == ["GET", "GET", "GET"]
     assert result.verdict is Verdict.CONFIRMED
 
 
@@ -206,10 +202,10 @@ def test_no_parameter_and_payload_not_in_url_raises_baseline_error():
 
 
 def refresh_page(wrapper):
-    tag = f'<meta http-equiv="refresh" content="0;url={ATTACKER}/">'
-
     def respond(q, url):
-        return resp(url, 200, body=wrapper.format(tag) if "evil" in q else "ok")
+        tag = f'<meta http-equiv="refresh" content="0;url={q}">'
+        off_site = q.startswith("https://")
+        return resp(url, 200, body=wrapper.format(tag) if off_site else "ok")
 
     return respond
 

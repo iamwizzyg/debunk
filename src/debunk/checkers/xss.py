@@ -248,7 +248,10 @@ def _judge(payload: str, control: Response, replay: Response) -> Result:
             html.escape(payload, quote=False) in replay.text
         ):
             return unconfirmed("payload is reflected but HTML-encoded")
-        return unconfirmed("payload is not reflected in the response")
+        return unconfirmed(
+            "payload is not reflected in the response (scripts that run in "
+            "the browser are not checked)"
+        )
 
     page = _scan(replay.text, payload)
     found = _injected(page, _scan(control.text, CONTROL_VALUE), payload)

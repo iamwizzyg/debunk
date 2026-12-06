@@ -220,10 +220,12 @@ class Engine:
 
         if parts.scheme == "https":
             conn: http.client.HTTPConnection = http.client.HTTPSConnection(
-                host, parts.port, timeout=cfg.timeout, context=self._ctx
+                host, parts.port or 443, timeout=cfg.timeout, context=self._ctx
             )
         else:
-            conn = http.client.HTTPConnection(host, parts.port, timeout=cfg.timeout)
+            conn = http.client.HTTPConnection(
+                host, parts.port or 80, timeout=cfg.timeout
+            )
 
         gate = self._gate(host)
         gate.acquire()

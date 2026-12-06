@@ -14,7 +14,8 @@ from enum import Enum
 
 from debunk.baseline import ProbeRequest
 from debunk.csrf import find_tokens, needs_refresh, refresh_probe
-from debunk.engine import Engine, Response
+from debunk.engine import BlockedError, Engine, Response
+from debunk.origin import keeps_credentials
 from debunk.redact import redact_text
 from debunk.schema import VULN_CLASSES, Finding
 
@@ -82,6 +83,13 @@ class Context:
         self.refresh_tokens = refresh_tokens
 
     def send(self, probe: ProbeRequest, follow: bool | None = None) -> Response:
+        # Second guard: whatever built this request, it stays on the server
+        # the finding names.
+        if self.token_url and not keeps_credentials(self.token_url, probe.url):
+            raise BlockedError(
+                "nothing was sent: a test request would have gone to a "
+                "different server than the target"
+            )
         probe = self._fresh(probe)
         return self.engine.request(probe.method, probe.url, probe.headers, follow)
 

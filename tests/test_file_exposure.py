@@ -115,15 +115,21 @@ def test_redirect_is_unconfirmed():
     assert "HTTP 302" in result.reason
 
 
-def test_no_signature_match_is_unconfirmed():
+def test_unrecognised_download_is_inconclusive():
     def respond(url):
         if url.endswith(".env"):
             return resp(url, 200, "<html><body>hello</body></html>", HTML)
         return resp(url, 404)
 
     result, _ = run(respond)
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "does not recognise" in result.reason
+
+
+def test_same_page_as_a_made_up_address_is_unconfirmed():
+    result, _ = run(lambda url: resp(url, 200, "<p>home</p>", HTML))
     assert result.verdict is Verdict.UNCONFIRMED
-    assert "does not match" in result.reason
+    assert "made-up address" in result.reason
 
 
 def test_server_error_is_inconclusive():

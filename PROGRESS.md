@@ -249,7 +249,8 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
 - XSS checker never runs JavaScript: CONFIRMED means executable markup was
   injected, not that a browser definitely ran it. DOM XSS, mutation XSS,
   stored XSS and payloads that break out of JS strings are out of scope
-  (the last are INCONCLUSIVE). A new on...= handler is counted even if that
+  (the last are INCONCLUSIVE). An attack after "#" is INCONCLUSIVE, but
+  a script that reads the query string itself is still UNCONFIRMED. A new on...= handler is counted even if that
   event can never fire on that element, which can give a false CONFIRMED.
 - On a page where only a small part changes, SQLi is never CONFIRMED. A
   page with a clock, advert or other changing text is INCONCLUSIVE, not
@@ -261,6 +262,9 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   and does not detect "scheme:host" bypasses with no slashes (e.g.
   https:evil.com); these return ERROR or UNCONFIRMED rather than a false
   positive.
+- Open redirect needs a made-up address to be obeyed before CONFIRMED. A
+  real hole that only accepts particular forms (for example a name that
+  must start with a trusted one plus ".") is INCONCLUSIVE.
 - Open redirect does not run JavaScript. A script that appears to navigate
   to the payload's host is INCONCLUSIVE, even if that line never runs. A
   script in a separate file, one that reads the address bar itself, or one
@@ -278,10 +282,9 @@ Repo: https://github.com/iamwizzyg/debunk (public, MIT)
   with a value holding letters and digits. All-letter passwords, tokens and
   API keys are INCONCLUSIVE. A published sample file with a made-up password
   of that shape can still be a false CONFIRMED.
-- File exposure checker relies on a fixed signature list; a sensitive file
-  type not in the list (e.g. an unusual proprietary config format) returns
-  UNCONFIRMED rather than CONFIRMED. Binary files (keystores, pickled data)
-  are not checked for secrets, only text content.
+- File exposure checker relies on a fixed signature list. Anything else
+  that really downloads is INCONCLUSIVE, including harmless public files
+  and ordinary pages. Binary files are not examined.
 - Strix drafts are untried on a real scan. Formats come from Strix 1.7.1's
   source and its report writer. Broad CWE ids (200, 862) and POST findings
   are not converted. An endpoint written as prose is not converted. A

@@ -7,6 +7,9 @@ CONFIRMED needs the whole response to be shaped like a sensitive file, not
 merely to mention one, and where it holds a password or key, a value that
 is not an obvious placeholder. A response that only mentions a signature is
 INCONCLUSIVE, as is a bare commit id anywhere but .git/HEAD.
+UNCONFIRMED needs a refusal, an empty reply, or the same page a made-up
+address gets. Anything else that downloads may be a file debunk does not
+recognise, so it is INCONCLUSIVE.
 debunk never tries a secret, so it cannot know that it works.
 """
 
@@ -171,6 +174,12 @@ def _server_problem(replay: Response, catchall: Response) -> Result | None:
     return None
 
 
+def _same_as_made_up(replay: Response, catchall: Response, probes) -> bool:
+    """True when the server answers a made-up address the same way."""
+    asked, made_up = (urlsplit(url).path for url in probes)
+    return compare(catchall, replay, made_up, asked).identical
+
+
 @register
 class FileExposure(Checker):
     vuln_class = "file_exposure"
@@ -204,9 +213,18 @@ class FileExposure(Checker):
                     "check it by hand",
                     f"replay status {replay.status}",
                 )
-            return unconfirmed(
-                "response was successful, but its content does not match "
-                "any known signature for a sensitive file"
+            if not replay.body.strip():
+                return unconfirmed("the server sent an empty reply")
+            probes = (replay_probe.url, catchall_probe.url)
+            if _same_as_made_up(replay, catchall, probes):
+                return unconfirmed(
+                    "the server sends the same page for a made-up address, "
+                    "so this is not the file"
+                )
+            return inconclusive(
+                "something was served that debunk does not recognise as a "
+                "secret file; open it and check by hand",
+                f"replay status {replay.status}",
             )
 
         if catchall.status == 200:
