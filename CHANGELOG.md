@@ -5,6 +5,8 @@ Format follows Keep a Changelog (https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
 ### Added
 - `--browser` (optional add-on, `pip install "debunk[browser]"`) tests
   cross-site scripting that sits after "#" in a locked real browser.

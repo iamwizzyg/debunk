@@ -7,15 +7,22 @@ replays each claimed vulnerability against the real target, and classifies it
 CONFIRMED, UNCONFIRMED, INCONCLUSIVE, or ERROR -- so you know which findings
 are worth your time before you submit, fix, or ignore them.
 
-> **Warning: experimental. Do not rely on any verdict without checking it.**
-> In local stress tests of version 0.1.1, debunk reported CONFIRMED on 14 of
-> 17 deliberately tricky safe pages, and reported UNCONFIRMED on 6 of 14 real
-> holes. All six checks raised at least one false alarm. These were designed
-> to break the tool, so they are not real-world error rates. The cases are in
-> `tests/test_trust.py`.
+> **Early release.** debunk is a first-pass filter. It tells you which
+> findings to look at first, not which ones to believe.
+>
+> In testing it never called a safe page CONFIRMED (32 safe test pages).
+> When it cannot tell, it says INCONCLUSIVE, which means check by hand.
+>
+> It gives a firm CONFIRMED on fewer than half of real holes: 6 of 14 on
+> tricky local cases, and 6 of 13 on OWASP Juice Shop 20.5.0 (with
+> --browser). The rest are INCONCLUSIVE, except one Juice Shop hole that
+> came back UNCONFIRMED because the payload did not work on that app.
+>
+> Tested on practice apps, not yet on a real scan. Please report anything
+> odd. The local cases are in `tests/test_trust.py`.
 
-> This page describes the code on GitHub. The release on PyPI (0.1.1) is
-> older and does not have these fixes or options.
+> Version 0.1.1 can send your login headers to a different server. Do not use
+> it; install 0.2.0 or later.
 
 ## Writing a findings file
 
@@ -81,8 +88,7 @@ convert are listed with the reason. If you add a `request` block, for example
 to send a login, put the payload in its `url` too: debunk sends that block as
 it stands. Addresses are copied from the report, so check them first.
 
-Not yet tried on the output of a real scan, and not in the 0.1.1 release on
-PyPI.
+Not yet tried on the output of a real scan.
 
 ## Install
 
